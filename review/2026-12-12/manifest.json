@@ -176,6 +176,30 @@
       "sha256": "c8e2bf7e6ff4456c7583287389cf5430704ffbc4c1cf900570c3477a4c280a97",
       "blob": "d05486e8b486ee29e233354d2a289456615ed6a8",
       "bytes": 1915
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/run.py",
+      "sha256": "76151eeb0a266345d1a3d043f8fd2d573e0878db8e29828f3a6ea2778a2a56b9",
+      "blob": "5b9da6067bdc561809c5e0398e2f71cc32fec961",
+      "bytes": 3194
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/fixture.cpp",
+      "sha256": "ac8e64f447b97696c7530e828677cbc8296046728537e9201c0c8646fe44fc22",
+      "blob": "c9402885ee164c093198e06bdcb4a1f06ea2ec1f",
+      "bytes": 3898
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/shelly_pro3em_client.h",
+      "sha256": "e914a5421cf67d786d5a3a53de5a86296d5fc49ebd28e9b3c6ea3344e8d49362",
+      "blob": "98693ac5e144debf0c3436e59fcc6be118495dca",
+      "bytes": 3391
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/shelly_pro3em_client.review.cpp",
+      "sha256": "9cb036902747f658cb0aaede04979399e47babbb22e36120121a038fbedec1f6",
+      "blob": "c7a8ad22ac590c3da6dea3cfbe5413f7a1153d8b",
+      "bytes": 17536
     }
   ]
 }

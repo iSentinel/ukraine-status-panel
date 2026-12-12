@@ -16,6 +16,10 @@ Run the optional sensor test with the QA Python environment: `python -B tests/pa
 
 ## Batch host runner
 
-From the repository root, run `bash review/2026-12-12/run-host-tests.sh /path/to/ArduinoJson-7.4.3/src`. The runner covers nine retained fixtures (243 assertions), including the Shelly phase text review, using fatal ASan/UBSan and a temporary directory. Exit 2 indicates an unavailable ArduinoJson dependency, exit 1 a failed fixture, and exit 0 all nine passing. Supply ArduinoJson 7.4.3; the runner checks header presence, not version. The separate parser-length fixture still requires an extraction/shim recipe and is not included.
+From the repository root, run `bash review/2026-12-12/run-host-tests.sh /path/to/ArduinoJson-7.4.3/src`. The runner covers nine retained fixtures (243 assertions), including the Shelly phase text review, using fatal ASan/UBSan and a temporary directory. Exit 2 indicates an unavailable ArduinoJson dependency, exit 1 a failed fixture, and exit 0 all nine passing. Supply ArduinoJson 7.4.3; the runner checks header presence, not version. The batch itself still excludes the separately runnable parser V3 fixture.
 
 On December 12 the exact eight-fixture GitHub runner passed 229/229 host assertions with the pinned source blobs. The expanded nine-fixture runner passed 243/243 on the same server, with zero failed or skipped fixtures. GCC emitted dependency warnings (`-Wmaybe-uninitialized`) inside ArduinoJson 7.4.3; no runtime sanitizer errors were reported. This is host-only evidence, not ESP32 integration or hardware acceptance.
+
+## Separate Shelly identity parser V3
+
+Run `python3 review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/run.py /path/to/ArduinoJson-7.4.3/src`. The exact V2 parser passed 26 checks but failed the added embedded-NUL model suffix check. V3 uses length-aware model comparison and passed 30/30 with fatal ASan/UBSan. The runner extracts the real parser and EmPhase structure, pins ArduinoJson version, checks counts and cleans temporary files. The shim is host-only; no full ESPHome JSON integration or target qualification. The nine-fixture batch and separate V3 test are distinct, not a new combined batch run.
