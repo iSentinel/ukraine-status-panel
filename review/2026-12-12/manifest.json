@@ -152,6 +152,30 @@
       "sha256": "340a3bb899994cd0d879185bc6f5ad790dc9ff6f5dbc0e12930e4659668b0f1f",
       "blob": "b9b2ea288c59d633692faa7f4a146a7e273cb5f9",
       "bytes": 3248
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-text-review-v1/usp_shelly_phase_text.h",
+      "sha256": "3430127d5db6bb8dfe4801f92d433deaa668bdb655486a4ac44220b7b4a1ff3e",
+      "blob": "b20314bb909f9df3218e9701e86751f09f230361",
+      "bytes": 2253
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-text-review-v1/fixture.cpp",
+      "sha256": "2bcc957499c901b98fd8cc1e2d8dd01cb57c2b903bfb31d6edc7ce3329ac1548",
+      "blob": "71bdfee97ed75e7d82f6a2ae90c608f271b94eaa",
+      "bytes": 1803
+    },
+    {
+      "path": "review/2026-12-12/support/usp_pro3em_phase_quality_451.h",
+      "sha256": "315ea54b5fe22b1b4b10cac5a19ff5fe32bd4d3c8f6eff1210932aaa0b08acb4",
+      "blob": "93ccafc62e6d33b6088a284778214badaefd91fb",
+      "bytes": 1030
+    },
+    {
+      "path": "review/2026-12-12/support/usp_mains_header.h",
+      "sha256": "c8e2bf7e6ff4456c7583287389cf5430704ffbc4c1cf900570c3477a4c280a97",
+      "blob": "d05486e8b486ee29e233354d2a289456615ed6a8",
+      "bytes": 1915
     }
   ]
 }

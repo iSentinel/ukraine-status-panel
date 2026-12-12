@@ -31,6 +31,7 @@ run() {
   [[ ! -f "$work/stderr" ]] || cat "$work/stderr" >&2
   failed=$((failed+1)); return 0
 }
+run first-stage481-shelly-text-review-v1 fixture.cpp 14
 run svitlobot-shelly-power-policy-v1 test.cpp 25
 run svitlobot-shelly-observation-adapter-v2 test.cpp 36
 run svitlobot-shelly-publication-review-v1 fixture.cpp 19
