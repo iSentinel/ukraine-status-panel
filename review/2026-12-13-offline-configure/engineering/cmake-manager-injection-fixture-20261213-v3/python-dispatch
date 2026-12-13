@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /root/.cache/esphome/idf/penvs/5.5.6/bin/python -I -B /review/dispatcher.py "$@"

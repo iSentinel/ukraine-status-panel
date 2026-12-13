@@ -1,0 +1,51 @@
+{
+  "argv": [
+    "/root/.cache/esphome/idf/tools/cmake/3.30.2/bin/cmake",
+    "-G",
+    "Ninja",
+    "-S",
+    "/work/project",
+    "-B",
+    "/work/project/build",
+    "-DPYTHON=/review/python-dispatch",
+    "-DESP_PLATFORM=1",
+    "-DSDKCONFIG=/work/project/sdkconfig.ukraine-status-panel",
+    "-DCCACHE_ENABLE=0",
+    "-DESPHOME_SKIP_BOOTLOADER=0",
+    "-DCMAKE_MAKE_PROGRAM=/root/.cache/esphome/idf/tools/ninja/1.12.1/ninja"
+  ],
+  "constraint_sha256": "6b53b3657a924b8ba10c5e4eea0628e1675d2dadb7b2f9ecc48c8d130a117aa1",
+  "environment": {
+    "ESP_IDF_VERSION": "5.5.6",
+    "ESP_ROM_ELF_DIR": "/root/.cache/esphome/idf/tools/esp-rom-elfs/20260528/",
+    "HOME": "/work",
+    "IDF_COMPONENT_CACHE_PATH": "/work/cache",
+    "IDF_PATH": "/root/.cache/esphome/idf/frameworks/5.5.6",
+    "IDF_PYTHON_ENV_PATH": "/root/.cache/esphome/idf/penvs/5.5.6",
+    "IDF_TARGET": "esp32s3",
+    "IDF_TOOLS_PATH": "/work/idf-tools",
+    "IDF_VERSION": "5.5.6",
+    "LC_ALL": "C",
+    "PATH": "/root/.cache/esphome/idf/tools/cmake/3.30.2/bin:/root/.cache/esphome/idf/tools/ninja/1.12.1:/root/.cache/esphome/idf/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin:/root/.cache/esphome/idf/penvs/5.5.6/bin:/usr/bin:/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONNOUSERSITE": "1",
+    "TMPDIR": "/work"
+  },
+  "expected_manifest_hash": "faa6c41de13666d3f9e84791c7eb088cc7af9686b7c38c61017008cdf6027136",
+  "limits": {
+    "bootloader_skip": false,
+    "ccache": false,
+    "network": false,
+    "target_build": false,
+    "workspace_bytes": 536870912,
+    "workspace_inodes": 32768
+  },
+  "notes": [
+    "No PYTHON_DEPS_CHECKED=1 bypass; native dependency check remains enabled",
+    "Explicit -DPYTHON per IDF __build_init; real project selection not yet verified",
+    "Compiler-free fixture does not exercise ESP-IDF project configure",
+    "Actual configure requires separate approval and may run compiler probes"
+  ],
+  "schema": "usp476-configure-command-contract-v1",
+  "status": "DRAFT_NOT_ADMITTED"
+}
