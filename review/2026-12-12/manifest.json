@@ -1,0 +1,205 @@
+{
+  "scope": "Curated review snapshot only; not an integrated firmware or full working tree",
+  "date": "2026-12-12",
+  "base": "69f5511bb933ed6afaa522f6ccf99d60c1b96137",
+  "files": [
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-power-policy-v1/usp_svitlo_power_policy.h",
+      "sha256": "cfe4118394a66ec3c3706ed33a3a1c662852895d4c3fdbd3f1a7e77578ccdda6",
+      "blob": "8a4a1020914576a290e6bc9dfcab58d04eb217cc",
+      "bytes": 1943
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-power-policy-v1/test.cpp",
+      "sha256": "8c65f92935263e041019c42a0de4fab998a264c6857a3f2a75e8d0ef1fdb523d",
+      "blob": "73b1e6d5b625589035b0ae93e77065562137bfd8",
+      "bytes": 3493
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-observation-adapter-v2/usp_svitlo_observation_adapter.h",
+      "sha256": "fe613e52395b33a9f0599ecd3101c354d99b620678fc32f3e37bed3b09f9bb91",
+      "blob": "873a84c0d35ed489ecf9e66c4bf1da3045461b2b",
+      "bytes": 3081
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-observation-adapter-v2/test.cpp",
+      "sha256": "eb1b25867d433a9d543a4423f623f60ef99fef8764e58ea6a78ec4d3dd89cd1f",
+      "blob": "a21166ed07e8142c1ad09eeb773bbbe6b4604d98",
+      "bytes": 4165
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-publication-review-v1/shelly_pro3em_client.review.cpp",
+      "sha256": "3ca739f54d10d91f0f3d2cc76abaaef886a125c98ef9d67d15a57ad59a60286b",
+      "blob": "486ce63eafe1a25f33d963638afa7f24cc5152ad",
+      "bytes": 17979
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-publication-review-v1/shelly_pro3em_client.review.h",
+      "sha256": "1a1c99532ca90d9f2e23c95a3bbd5b0cd9dd5e9a7303ab2e1bcb8a20a469b26a",
+      "blob": "5f3ea701c85af72fa032f0cd5bf4cb22e28fe138",
+      "bytes": 3477
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-publication-review-v1/fixture.cpp",
+      "sha256": "c4b7c2e6162a809e46eb64057229782cd7edc45a979d32274749b07cf0aa91ba",
+      "blob": "48b50fd2db7783366b5c831e8c814740f9d09fba",
+      "bytes": 5428
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-transport-review-v1/usp_shelly_transport_failure.h",
+      "sha256": "077802eee46a43353320b6f2894b822c0197d1ed3850f47db514eeeba4216725",
+      "blob": "b9863c63c2057d2fd9fe1804bfbcdac0663e2485",
+      "bytes": 880
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-transport-review-v1/shelly_pro3em_client.review.cpp",
+      "sha256": "5bcc89c8851f059c364048bddc88e7d7ce90b899f68ad80fab6faeaba722b7aa",
+      "blob": "c8ab43052bb0d2ca7f0a4e30bbf5e44a4b252924",
+      "bytes": 18552
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-transport-review-v1/shelly_pro3em_client.review.h",
+      "sha256": "d106c4809ffd17647e37ae74b7beea9bda556007c757cd0b9dff49876276d507",
+      "blob": "7a24edc4517e94b4fff82cd0b6a1cbbc122cef43",
+      "bytes": 3552
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-transport-review-v1/sdk-error-macros.h",
+      "sha256": "bbc09b477141cb6c4389c16030baab7ea6ab077bef68b6eb60690d0e18a5c49e",
+      "blob": "5de5c47196e07125396c80ffe21d5cfbacf92d9d",
+      "bytes": 452
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-shelly-transport-review-v1/test.cpp",
+      "sha256": "a26a44fecdf5340e1cf463cb4e06d00023ddc363be1ac12599fee2482d7aa50d",
+      "blob": "8dc1b0d3c1e1544a827bad360766ca1a99237cda",
+      "bytes": 2401
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-delivery-gate-review-v1/usp_svitlo_delivery_gate.h",
+      "sha256": "dfd32ad79854501ccc6519adb726c15f890ff18abfb5ef569673a37f900e1760",
+      "blob": "2946d9f2edc3981e3de93517965e2ec6965500e2",
+      "bytes": 1918
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-delivery-gate-review-v1/test.cpp",
+      "sha256": "96a43e8d40420eb7bf4eab931d97f431b9cf93074ad60bcd4cf9f21d8ae7d875",
+      "blob": "fe4e21375a29e9afdbea9247688346a37fdec63e",
+      "bytes": 2794
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-channel-status-review-v1/usp_svitlo_channel_status.h",
+      "sha256": "a9c4d3f76b062989b354d37c586a778acc4e2e27565cf33c643c3d3d2ed68b0c",
+      "blob": "7af1438715b701f1039251bb99528a7ad23e378a",
+      "bytes": 2613
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-channel-status-review-v1/test.cpp",
+      "sha256": "f000f3db7b5ec9e5e721f3c9c7281ac9c09b63f227be29ecb93c18f1ebc2597c",
+      "blob": "5bbb4786d6c07cd04f535986fec7da2acadc8d32",
+      "bytes": 1889
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-coordinator-recovery-review-v2/usp_svitlo_coordinator.h",
+      "sha256": "b10e50b45df7b304cdd3960f4961c8b88ba96492fda59538ea8e61504a037ce8",
+      "blob": "98726ca5dd75c105c8321c290e0e3eb5d5784291",
+      "bytes": 3299
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-coordinator-recovery-review-v2/test.cpp",
+      "sha256": "9dc4c05b929c687530d8724576226d3eaabf85d6daa9ca9583e580dbfe99da14",
+      "blob": "80ed31a8ea09c0a4bb0a1a79715b5ac83d17c0a1",
+      "bytes": 4238
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-worker-handoff-review-v1/usp_svitlo_worker_handoff.h",
+      "sha256": "6ea21963e361f19a8f6aa09d38305cea17b76b8ebac1e8648fa8a649cd903413",
+      "blob": "cec0d354fbda2c54b99678459c187b04f550e7ec",
+      "bytes": 2228
+    },
+    {
+      "path": "review/2026-12-12/svitlobot-worker-handoff-review-v1/test.cpp",
+      "sha256": "ad70f069c1f835b6ee5343e3da0a6bb51cd38a056c7b96744b48a9a93a21dda8",
+      "blob": "77c4619edee7485cf6098b5e6e736f8a174ec7e1",
+      "bytes": 3212
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-length-review-v2/shelly_pro3em_client.review.cpp",
+      "sha256": "10f9df6e095db0c2b8d6e8af67dc638a6bb7f102b079e3dd2dd6d6693b9f2f87",
+      "blob": "c5b60f72deb222ae4244120178429f1dba14254c",
+      "bytes": 17504
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-length-review-v2/fixture.cpp",
+      "sha256": "3f29ce41ec2dea831740f2aacf3f5f1c2ebd0491f82d7ea99f3b88e43ace0dfd",
+      "blob": "52d8c0f8f262e48251618a9b29e6e897577a209a",
+      "bytes": 3495
+    },
+    {
+      "path": "scripts/panel-optional-sensors-readonly.py",
+      "sha256": "2fea6577665a30fcaeaecbbfcd4b0410c9c9c3859152878d0f52a8572d1d1cc2",
+      "blob": "932286caffe74fdaed332ed5c0d16f973092bf5b",
+      "bytes": 5546
+    },
+    {
+      "path": "tests/panel-optional-sensors-readonly-native.py",
+      "sha256": "d904fd18ee32cd24dce17fe1c211cd6478efe2e6d0511746ad08b1cf5daaa35a",
+      "blob": "df65a24523480352b144d11c95b8f315bd8b994c",
+      "bytes": 5927
+    },
+    {
+      "path": "review/2026-12-12/support/shelly_status465.h",
+      "sha256": "340a3bb899994cd0d879185bc6f5ad790dc9ff6f5dbc0e12930e4659668b0f1f",
+      "blob": "b9b2ea288c59d633692faa7f4a146a7e273cb5f9",
+      "bytes": 3248
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-text-review-v1/usp_shelly_phase_text.h",
+      "sha256": "3430127d5db6bb8dfe4801f92d433deaa668bdb655486a4ac44220b7b4a1ff3e",
+      "blob": "b20314bb909f9df3218e9701e86751f09f230361",
+      "bytes": 2253
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-text-review-v1/fixture.cpp",
+      "sha256": "2bcc957499c901b98fd8cc1e2d8dd01cb57c2b903bfb31d6edc7ce3329ac1548",
+      "blob": "71bdfee97ed75e7d82f6a2ae90c608f271b94eaa",
+      "bytes": 1803
+    },
+    {
+      "path": "review/2026-12-12/support/usp_pro3em_phase_quality_451.h",
+      "sha256": "315ea54b5fe22b1b4b10cac5a19ff5fe32bd4d3c8f6eff1210932aaa0b08acb4",
+      "blob": "93ccafc62e6d33b6088a284778214badaefd91fb",
+      "bytes": 1030
+    },
+    {
+      "path": "review/2026-12-12/support/usp_mains_header.h",
+      "sha256": "c8e2bf7e6ff4456c7583287389cf5430704ffbc4c1cf900570c3477a4c280a97",
+      "blob": "d05486e8b486ee29e233354d2a289456615ed6a8",
+      "bytes": 1915
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/run.py",
+      "sha256": "76151eeb0a266345d1a3d043f8fd2d573e0878db8e29828f3a6ea2778a2a56b9",
+      "blob": "5b9da6067bdc561809c5e0398e2f71cc32fec961",
+      "bytes": 3194
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/fixture.cpp",
+      "sha256": "ac8e64f447b97696c7530e828677cbc8296046728537e9201c0c8646fe44fc22",
+      "blob": "c9402885ee164c093198e06bdcb4a1f06ea2ec1f",
+      "bytes": 3898
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/shelly_pro3em_client.h",
+      "sha256": "e914a5421cf67d786d5a3a53de5a86296d5fc49ebd28e9b3c6ea3344e8d49362",
+      "blob": "98693ac5e144debf0c3436e59fcc6be118495dca",
+      "bytes": 3391
+    },
+    {
+      "path": "review/2026-12-12/first-stage481-shelly-parser-identity-review-v3/shelly_pro3em_client.review.cpp",
+      "sha256": "9cb036902747f658cb0aaede04979399e47babbb22e36120121a038fbedec1f6",
+      "blob": "c7a8ad22ac590c3da6dea3cfbe5413f7a1153d8b",
+      "bytes": 17536
+    }
+  ]
+}
