@@ -56,7 +56,8 @@ def widgets(config):
 def check_power(items):
     """Require four visible decision states and no duplicate Yasno row."""
     expected = {
-        "dashboard_shelly_summary_label": (16, 48, 362, 36, "usp_i18n_20"),
+        "home_grid_status_label": (16, 48, 174, 36, "usp_i18n_20"),
+        "dashboard_shelly_summary_label": (204, 48, 174, 36, "usp_i18n_20"),
         "dashboard_battery_label": (16, 96, 174, 34, "usp_i18n_18"),
         "dashboard_wifi_label": (204, 96, 174, 34, "usp_i18n_18"),
     }
@@ -135,7 +136,7 @@ def main():
     for name in PROFILES:
         verify(ROOT / "firmware" / name)
     logger.info(
-        "HOME2_PRIMARY_STATE=PASS profiles=3 alerts=primary power=3 "
+        "HOME2_PRIMARY_STATE=PASS profiles=3 alerts=primary power=4 "
         "environment=2 provider_calls=0"
     )
 

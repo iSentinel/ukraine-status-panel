@@ -2,6 +2,7 @@
 """Compile and test verbatim parser functions from the .444 C++ component."""
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,9 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CPP = ROOT / "components/usp_shelly_pro3em_strict/shelly_pro3em_client.cpp"
 HEADER = ROOT / "components/usp_shelly_pro3em_strict/shelly_pro3em_client.h"
 HARNESS = ROOT / "tests/shelly-pro3em-firmware-parser-native.cpp"
-JSON = (ROOT / "firmware/.esphome/.esphome/build/"
-        "usp-pro3em-preview-0-115-444/managed_components/"
-        "bblanchon__arduinojson/src")
+JSON = Path(os.environ.get(
+    "USP_ARDUINOJSON_INCLUDE",
+    ROOT / "firmware/.esphome/.esphome/build/usp-pro3em-preview-0-115-444/"
+    "managed_components/bblanchon__arduinojson/src"))
 
 
 def extracted_code() -> str:

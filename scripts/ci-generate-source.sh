@@ -23,8 +23,8 @@ if [[ -z "$ESPHOME_BIN" || ! -x "$ESPHOME_BIN" ]]; then
   exit 127
 fi
 actual="$("$ESPHOME_BIN" version | awk '{print $2}')"
-if [[ "$actual" != "2026.10.1" ]]; then
-  echo "Only pinned ESPHome 2026.10.1 is qualified for source-only CI" >&2
+if [[ "$actual" != "2026.10.2" ]]; then
+  echo "Only pinned ESPHome 2026.10.2 is qualified for source-only CI" >&2
   exit 78
 fi
 

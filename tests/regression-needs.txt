@@ -1,0 +1,190 @@
+# Tests that need files kept only in the private project tree.
+# Format: test|needed file|reason. scripts/run-regression.sh skips a test only
+# while its file is missing, so it runs again by itself once the file is back.
+# "file::text" means the file must also contain this text.
+
+# document that is not published
+shelly-3ct63-installed-offline-native.py|docs/SHELLY_3CT63_CAPTURE_BLANK_TEMPLATE.json|document that is not published
+
+# early prototype that is not published
+lcd-health-qa-mains-parity-native.py|prototypes/shelly-multimodel/esp_component/usp_shelly_next/usp_mains_header.h|early prototype that is not published
+lcd-qa-single-owner-static.py|prototypes/lcd-next/esp_component/lvgl/lvgl_esphome.h|early prototype that is not published
+lcd-refresh-health-stage-native.py|prototypes/lcd-next|early prototype that is not published
+mains-color-xtensa-syntax.py|prototypes/shelly-multimodel/esp_component/usp_shelly_next/usp_mains_header.h|early prototype that is not published
+shelly-3ct63-no-ip-poller-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-3ct63-phase-frame-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-3ct63-session-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-candidate-poller-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-device-pin-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-host-migration-contract-native.py|prototypes/shelly-multimodel/shelly_web_controls.qa.yaml|early prototype that is not published
+shelly-identity-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-idf-transport-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-migration-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-next-confirmation-revoke-static.py|prototypes/shelly-multimodel/esp_component/usp_shelly_next/shelly_next_client.cpp|early prototype that is not published
+shelly-next-esphome-stage-native.py|prototypes/shelly-multimodel/shelly_rpc_stage.h|early prototype that is not published
+shelly-next-refresh-static.py|prototypes/shelly-multimodel/esp_component/usp_shelly_next/shelly_next_client.h|early prototype that is not published
+shelly-next-source-guard-native.py|prototypes/shelly-multimodel/shelly_rpc_stage.h|early prototype that is not published
+shelly-next-web-qa-native.py|prototypes/shelly-multimodel/shelly_web_controls.qa.yaml|early prototype that is not published
+shelly-poller-pin-required-static.py|prototypes/shelly-multimodel/shelly_candidate_poller.h|early prototype that is not published
+shelly-presentation-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-profile-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-recovery-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-rpc-stage-native.py|prototypes/shelly-multimodel/shelly_rpc_stage.h|early prototype that is not published
+shelly-rpc-stage-parity-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-shared-snapshot-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-ui-stage-native.py|prototypes/shelly-multimodel|early prototype that is not published
+shelly-web-settings-stage-native.py|prototypes/shelly-multimodel/shelly_web_settings.stage.yaml|early prototype that is not published
+shelly-xtensa-compile-stage.py|prototypes/shelly-multimodel/shelly_rpc_stage.h|early prototype that is not published
+
+# needs a finished build of an old profile
+firmware-423-buildtree-provenance-native.py|firmware/.esphome/.esphome/build/usp-qr-webui-preview-0-115-423/build/compile_commands.json|needs a finished build of an old profile
+firmware-423-compiler-input-graph-native.py|firmware/.esphome/.esphome/build/usp-qr-webui-preview-0-115-423/build/compile_commands.json|needs a finished build of an old profile
+firmware-423-ninja-header-index-native.py|firmware/.esphome/.esphome/build/usp-qr-webui-preview-0-115-423/build/compile_commands.json|needs a finished build of an old profile
+lcd-frame-freertos-xtensa-syntax.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+lcd-frame-spsc-xtensa-syntax.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+lcd-freertos-mailbox-xtensa.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+lcd-health-qa-telemetry-xtensa.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+lcd-refresh-health-overlay-native.py|firmware/.esphome/build/usp-panel-shelly-qa/src/esphome/components/lvgl/lvgl_esphome.h|needs a finished build of an old profile
+lcd-refresh-health-overlay-xtensa.py|firmware/.esphome/build/usp-panel-shelly-qa/src/esphome/components/lvgl/lvgl_esphome.cpp|needs a finished build of an old profile
+lcd-task-owner-guard-xtensa.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+lcd-task-snapshot-header-xtensa.py|firmware/.esphome/build/usp-panel-lcd-health-qa/build/compile_commands.json|needs a finished build of an old profile
+qr423-original-ninja-pin-native.py|firmware/.esphome/.esphome/build/usp-qr-webui-preview-0-115-423/build/compile_commands.json|needs a finished build of an old profile
+settings-sound-titles-width-generated.py|firmware/.esphome/.esphome/build/usp-r43313-sound-titles-0-115-440/src/main.cpp|needs a finished build of an old profile
+
+# old profile that is not published
+compile-preview-headroom-static.py|firmware/ukraine-status-panel-outage-date-safe-preview-0.115.453-dev.yaml|old profile that is not published
+fullscreen-region-watch-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+lcd-health-qa-profile-static.py|firmware/ukraine-status-panel-lcd-health-stage-qa.yaml|old profile that is not published
+lcd-health-qa-telemetry-native.py|firmware/ukraine-status-panel-lcd-health-stage-qa.yaml|old profile that is not published
+lcd-rgb-transition-observability-native.py|firmware/ukraine-status-panel-physical-candidate-0.115.422-dev.yaml|old profile that is not published
+manual-page-correlation-native.py|firmware/ukraine-status-panel-physical-candidate-0.115.422-dev.yaml|old profile that is not published
+mcu-board-contract-native.py|firmware/ukraine-status-panel-ai-quota-rv10-preview-0.115.468-dev.yaml|old profile that is not published
+power-timeline-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+pro3em-phase-quality451-native.py|firmware/ukraine-status-panel-pro3em-warning-lvgl96-preview-0.115.450-dev.yaml|old profile that is not published
+qr426-map-label-cache-native.py|firmware/ukraine-status-panel-map-localize-cache-source-0.115.426-dev.yaml|old profile that is not published
+qr426-map-transition-log-static.py|firmware/ukraine-status-panel-map-localize-cache-source-0.115.426-dev.yaml|old profile that is not published
+qr426-production-projection-native.py|firmware/ukraine-status-panel-map-localize-cache-source-0.115.426-dev.yaml|old profile that is not published
+qr426-production-projection-static.py|firmware/ukraine-status-panel-map-localize-cache-source-0.115.426-dev.yaml|old profile that is not published
+qr427-map-exit-probe-native.py|firmware/ukraine-status-panel-map-exit-probe-source-0.115.427-dev.yaml|old profile that is not published
+qr427-map-exit-probe-static.py|firmware/ukraine-status-panel-map-exit-probe-source-0.115.427-dev.yaml|old profile that is not published
+qr428-fullscreen-color-guard-static.py|firmware/ukraine-status-panel-fullscreen-color-guard-source-0.115.428-dev.yaml|old profile that is not published
+r43305-power-view-full456-native.py|firmware/ukraine-status-panel-power-view-full-preview-0.115.456-dev.yaml|old profile that is not published
+r43305-power-view-home455-native.py|firmware/ukraine-status-panel-outage-date-production-preview-0.115.454-dev.yaml|old profile that is not published
+r43310-deterministic-web459-native.py|firmware/ukraine-status-panel-web-repro-preview-0.115.459-dev.yaml|old profile that is not published
+r43312-power-style457-native.py|firmware/ukraine-status-panel-power-view-full-preview-0.115.456-dev.yaml|old profile that is not published
+r43312-room-palette458-native.py|firmware/ukraine-status-panel-power-style-pilot-preview-0.115.457-dev.yaml|old profile that is not published
+r43313-network-qr462-native.py|firmware/ukraine-status-panel-network-qr-preview-0.115.462-dev.yaml|old profile that is not published
+r43313-settings458-native.py|firmware/ukraine-status-panel-room-palette-pilot-preview-0.115.458-dev.yaml|old profile that is not published
+r43314-home-power458-native.py|firmware/ukraine-status-panel-room-palette-pilot-preview-0.115.458-dev.yaml|old profile that is not published
+r43314-offline-confidence450-native.py|firmware/ukraine-status-panel-pro3em-warning-lvgl96-preview-0.115.450-dev.yaml|old profile that is not published
+r43314-outage-confidence460-native.py|firmware/ukraine-status-panel-outage-confidence-preview-0.115.460-dev.yaml|old profile that is not published
+r43314-visible-outage463-native.py|firmware/ukraine-status-panel-visible-outage-preview-0.115.463-dev.yaml|old profile that is not published
+r43315-room-weather456-native.py|firmware/ukraine-status-panel-power-view-full-preview-0.115.456-dev.yaml|old profile that is not published
+r43315-sht45-readonly-preflight-native.py|firmware/ukraine-status-panel-silhouettes-production-0.115.441-dev.yaml|old profile that is not published
+r43315-weather-quality461-native.py|firmware/ukraine-status-panel-weather-quality-preview-0.115.461-dev.yaml|old profile that is not published
+r43316-transition-release-gate-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+r43316-transition458-native.py|firmware/ukraine-status-panel-room-palette-pilot-preview-0.115.458-dev.yaml|old profile that is not published
+r43317-456-codegen-guard-native.py|firmware/ukraine-status-panel-power-view-full-preview-0.115.456-dev.yaml|old profile that is not published
+r43317-456-generated-xtensa-syntax-native.py|firmware/ukraine-status-panel-power-view-full-preview-0.115.456-dev.yaml|old profile that is not published
+r43317-457-generated-xtensa-native.py|firmware/ukraine-status-panel-power-style-pilot-preview-0.115.457-dev.yaml|old profile that is not published
+r43317-458-generated-xtensa-native.py|firmware/ukraine-status-panel-room-palette-pilot-preview-0.115.458-dev.yaml|old profile that is not published
+r43318-region-watch452-native.py|firmware/ukraine-status-panel-pro3em-phase-quality-preview-0.115.451-dev.yaml|old profile that is not published
+r43318-region-watch457-native.py|firmware/ukraine-status-panel-power-style-pilot-preview-0.115.457-dev.yaml|old profile that is not published
+review433-exact-448-release-gate-native.py|firmware/ukraine-status-panel-pro3em-warning-preview-0.115.448-dev.yaml|old profile that is not published
+review433-map-trace-source-static.py|firmware/ukraine-status-panel-map-trace-source-0.115.432-dev.yaml|old profile that is not published
+review433-ota454-production-profile-native.py|firmware/ukraine-status-panel-outage-date-safe-preview-0.115.453-dev.yaml|old profile that is not published
+review433-outage-redraw-source-static.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+room-weather-quality-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+settings-change-feedback-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+settings-sound-titles-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+shelly-pro3em-446-ui-native.py|firmware/ukraine-status-panel-pro3em-fresh-preview-0.115.446-dev.yaml|old profile that is not published
+shelly-pro3em-edge447-static.py|firmware/ukraine-status-panel-pro3em-edge-preview-0.115.447-dev.yaml|old profile that is not published
+shelly-pro3em-firmware-preview-static.py|firmware/ukraine-status-panel-pro3em-preview-0.115.444-dev.yaml|old profile that is not published
+shelly-pro3em-fresh-preview-static.py|firmware/ukraine-status-panel-pro3em-fresh-preview-0.115.446-dev.yaml|old profile that is not published
+shelly-pro3em-powerloss450-native.py|firmware/ukraine-status-panel-pro3em-warning-lvgl96-preview-0.115.450-dev.yaml|old profile that is not published
+shelly-pro3em-preview-nvs-native.py|firmware/ukraine-status-panel-pro3em-preview-0.115.444-dev.yaml|old profile that is not published
+shelly-pro3em-strict-preview-static.py|firmware/ukraine-status-panel-pro3em-strict-preview-0.115.445-dev.yaml|old profile that is not published
+shelly-pro3em-warning448-native.py|firmware/ukraine-status-panel-pro3em-edge-preview-0.115.447-dev.yaml|old profile that is not published
+stable-markers-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+threat-silhouettes-static.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+ui-design-tokens-native.py|firmware/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml|old profile that is not published
+
+# private release records
+firmware-423-release-evidence-native.py|.work-state/release-approval-policy.json|private release records
+future-physical-candidate-projection-static.py|.work-state/firmware-progress.json|private release records
+qr426-offline-release-gate-static.py|.work-state/firmware-progress.json|private release records
+review433-active-release-native.py|.work-state/active-firmware-release.json|private release records
+shelly-3ct63-retired-hardware-gate-native.py|.work-state/shelly-pro3em-3ct63-candidate.json|private release records
+
+# runs only in the original project container
+owner-readiness-missing-proof-native.py|/root/config/ukraine-status-panel/scripts/receipt_v2_owner_production.py|runs only in the original project container
+
+# saved build or panel records are private
+artifact-retention-critical450-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/retention-after-critical-protection-dryrun-20261119.json|saved build or panel records are private
+esphome-2026-11-migration449-native.py|artifacts/esphome-2026.11.0-migration-20261119/frozen-449/build-evidence.json|saved build or panel records are private
+esphome451-preview-toolchain-native.py|artifacts/review433-pro3em-phase-quality451-20261119/preview-toolchain-check.json|saved build or panel records are private
+firmware-422-release-gap-matrix-native.py|artifacts/release-reconciliation-20261105-r1/reconciliation-receipt-draft.json|saved build or panel records are private
+firmware-423-ninja-header-current-hashes-native.py|artifacts/0.115.423-dev-qr-preview-20261113-0312/qr423-current-ninja-headers-privacy-unsealed.json|saved build or panel records are private
+firmware-423-proof-contract-native.py|artifacts/0.115.423-dev-qr-preview-20261113-0312/PRIVATE-QR423-24-PROOF-CONTRACT-NO-GO.json|saved build or panel records are private
+firmware-423-source-closure-native.py|artifacts/0.115.423-dev-qr-preview-20261113-0312/qr423-current-source-input-inventory-unsealed.json|saved build or panel records are private
+lcd-flicker-evidence-readiness-native.py|artifacts/0.115.420-dev-r8-shelly-connection-20261106/lcd-offline-baseline-checkpoint-20261107-1148.json|saved build or panel records are private
+lvgl96-direct-sync-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/frozen-450/build-evidence.json|saved build or panel records are private
+lvgl96-migration450-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/frozen-450/build-evidence.json|saved build or panel records are private
+map-nav-refresh-exit-guard-static.py|artifacts/0.115.423-dev-qr-preview-20261113-0312/nov13-map-jitter-1855/qr424-map-transition-exit-guard-candidate.patch|saved build or panel records are private
+offline-smoke-bounded-native.py|artifacts/0.115.420-dev-r8-shelly-connection-20261106/installed-415-shelly-recovery-check-20261107-0657.json|saved build or panel records are private
+outage-mirror-date-format-risk-native.py|artifacts/review433-region-watch452-20261119/frozen-452/build-evidence.json|saved build or panel records are private
+outage-mirror-date453-scope-native.py|artifacts/review433-region-watch452-20261119/frozen-452/build-evidence.json|saved build or panel records are private
+owner-intent453-no-go-native.py|artifacts/review433-owner-intent453-20261119/owner-intent453-unqualified.json|saved build or panel records are private
+pro3em-phase-quality451-scope-native.py|artifacts/review433-pro3em-phase-quality451-20261119/build-intent.json|saved build or panel records are private
+qr423-source-escrow-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/qr423-historic-gap-forensics.json|saved build or panel records are private
+qr424-postota-longitudinal-native.py|artifacts/0.115.424-dev-map-guard-owner-ota-20261113/postboot-rgb-60s.jsonl|saved build or panel records are private
+qr424-release-evidence-native.py|artifacts/0.115.424-dev-map-guard-owner-ota-20261113/firmware.ota.bin|saved build or panel records are private
+qr425-map-entry-no-global-freeze-native.py|artifacts/0.115.425-dev-map-entry-source-only-20261114/qr425-source-only-manifest.json|saved build or panel records are private
+qr425-map-entry-no-global-freeze-static.py|artifacts/0.115.425-dev-map-entry-source-only-20261114/qr425-source-only-manifest.json|saved build or panel records are private
+qr426-map-label-cache-static.py|artifacts/0.115.426-dev-map-localize-cache-20261114/source-only-manifest.json|saved build or panel records are private
+qr426-offline-release-gate-native.py|artifacts/0.115.426-dev-map-localize-cache-20261114/production-profile-qualification/source-only-projection.json|saved build or panel records are private
+qr427-map-exit-trace-static.py|artifacts/0.115.427-dev-map-exit-probe-source-only-20261114/source-only-manifest.json|saved build or panel records are private
+qr427-page-load-work-static.py|artifacts/0.115.427-dev-map-exit-probe-source-only-20261114/page-load-work-inventory-20261114.json|saved build or panel records are private
+qr427-shared-render-phase-static.py|artifacts/0.115.427-dev-map-exit-probe-source-only-20261114/owner-map-exit-retest-20261114-192627-k5IB/native-map-exit.private.log|saved build or panel records are private
+r43302-neptun-schema453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43303-neptun-freshness453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43304-alarm-nvs453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43305-outage-frame453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43305-power-view-atomic-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43306-outage-order453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43307-stable-markers453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43308-derived441-evidence-native.py|artifacts/review433-power-restored-20261119-0850/lcd-rgb-441-600s.jsonl|saved build or panel records are private
+r43308-lcd-epoch-gate-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/r43308-lcd-441-epoch-source-gate-20261119.json|saved build or panel records are private
+r43308-native-log441-evidence-native.py|artifacts/review433-native-log441-20261119-1030/native-info-logs-90s.json|saved build or panel records are private
+r43310-frozen459-release-native.py|artifacts/r43310-deterministic-web459-20261120/frozen-459/build-evidence.json|saved build or panel records are private
+r43312-ui-style453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43313-settings450-host-attestation-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/r43313-settings-touch-layout450.json|saved build or panel records are private
+r43313-settings453-host-receipt-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43314-home-power453-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43317-codegen463-path-audit-native.py|artifacts/review433-visible-outage463-20261122/frozen-463/generated-main.private.cpp|saved build or panel records are private
+r43317-consolidated453-454-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+r43317-exact458-frozen-release-gate-native.py|artifacts/review433-r43312-room-palette458-20261120/frozen-458/build-evidence-v2.json|saved build or panel records are private
+r43317-frozen461-release-native.py|artifacts/review433-weather-quality461-20261120/frozen-461/build-evidence.json|saved build or panel records are private
+review433-exact450-release-gate-native.py|artifacts/esphome-2026.11.0-lvgl96-preview450-20261119/exact450-release-gate.json|saved build or panel records are private
+review433-exact451-software-gate-native.py|artifacts/review433-pro3em-phase-quality451-20261119/exact451-software-gate.json|saved build or panel records are private
+review433-exact452-software-gate-native.py|artifacts/review433-region-watch452-20261119/frozen-452/build-evidence.json|saved build or panel records are private
+review433-exact453-software-gate-native.py|artifacts/review433-outage-date453-20261119/frozen-453/build-evidence.json|saved build or panel records are private
+review433-expanded461-native.py|artifacts/review433-weather-quality461-20261120/expanded-regression-2100/intent.json|saved build or panel records are private
+review433-image-proof-native.py|artifacts/outage-redraw-433-20261117/frozen-433/build-evidence.json|saved build or panel records are private
+review433-ota453-preview-blocked-native.py|artifacts/review433-source-profile453-20261119/ota453-production-blocked.json|saved build or panel records are private
+review433-readiness461-native.py|artifacts/review433-weather-quality461-20261120/frozen-461/build-evidence.json|saved build or panel records are private
+review433-readiness463-native.py|artifacts/review433-visible-outage463-20261122/receipt-final.json|saved build or panel records are private
+review433-source-profile453-native.py|artifacts/review433-source-profile453-20261119/release-profile453.json|saved build or panel records are private
+settings-hitbox-pilot-native.py|artifacts/review433-settings-feedback-20261118/ukraine-status-panel-outage-redraw-r2-source-0.115.433-dev.yaml.before|saved build or panel records are private
+shelly-lcd-offline-smoke-native.py|artifacts/0.115.420-dev-r8-shelly-connection-20261106/installed-415-shelly-recovery-check-20261107-0657.json|saved build or panel records are private
+
+# written for a newer main profile than the published one
+home-mains-header-source-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+home-runtime-cache-disabled-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+lvgl-rgb-native-diagnostics-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+map-page-text-catalog-native.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+region-temperature-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+spotify-auth-adapter-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+webui-qr-lcd-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+webui-qr-public-generator-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one
+wifi-foreground-stability-static.py|firmware/ukraine-status-panel.yaml::settings_web_qr|written for a newer main profile than the published one

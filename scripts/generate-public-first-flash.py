@@ -329,7 +329,9 @@ def generate(source: Path) -> str:
     )
     text = strip_marked_blocks(text, "WEB_RUNTIME")
     text = strip_marked_blocks(text, "PRIVATE_UPDATE")
-    text = strip_webui_qr(text)
+    # Older full profiles have no QR code at all, so there is nothing to remove.
+    if "usp_webui_qr" in text or "settings_web_qr" in text:
+        text = strip_webui_qr(text)
     text = text.replace("  initial_level: INFO\n", "", 1)
     verify_public_profile(text)
     return text

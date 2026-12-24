@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Guard Home mirror text delivery.
-
-The check never reads text back from LVGL widgets.
-"""
+"""Guard Home mirror text delivery without reading text back from LVGL widgets."""
 import os
 from pathlib import Path
 
@@ -46,15 +43,22 @@ def check_pair(source: str, primary: str, mirror: str) -> None:
 
 
 def verify(config: Path) -> None:
-    """Verify the remaining threat mirror without JAAM telemetry state."""
+    """Verify one canonical or generated firmware profile."""
     text = config.read_text()
     threat = block(
         text,
         "  - id: refresh_selected_threat_ui\n",
-        "  - id: refresh_region_temperature_ui\n",
+        "  - id: refresh_selected_telemetry_ui\n",
+    )
+    grid = block(
+        text,
+        "  - id: refresh_selected_telemetry_ui\n",
+        "  - id: refresh_indoor_environment_ui\n",
     )
     assert threat.count("- delay: 1ms") == 1
+    assert grid.count("- delay: 1ms") == 1
     check_pair(threat, "selected_threat_value", "home_threat_status_label")
+    check_pair(grid, "selected_grid_value", "home_grid_status_label")
     for token in (
         "if (!id(selected_threat_valid))",
         "if (!id(selected_threat_supported))",
@@ -62,12 +66,19 @@ def verify(config: Path) -> None:
         "usp_alert_rows::kind(id(selected_threat_state), id(ui_language))",
     ):
         assert token in threat, token
-    assert "selected_energy_" not in text
-    assert "selected_radiation_" not in text
+    for token in (
+        "if (!id(selected_energy_valid))",
+        "if (!id(selected_energy_known))",
+        "status == 3",
+        "status == 4",
+        "status == 9",
+        "status == 10",
+    ):
+        assert token in grid, token
     print(
         "HOME_TEXT_DELIVERY_STATIC=PASS "
-        f"config={config.name} pairs=1 formatter_evaluations=1 "
-        "widget_reads=0 events=2"
+        f"config={config.name} pairs=2 formatter_evaluations=2 "
+        "widget_reads=0 events=4"
     )
 
 

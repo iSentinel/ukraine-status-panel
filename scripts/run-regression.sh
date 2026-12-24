@@ -119,16 +119,50 @@ if [[ -z "${PYTHON_BIN:-}" ]]; then
 fi
 export USP_CONFIG="${USP_CONFIG:-$ROOT/firmware/ukraine-status-panel.yaml}"
 export USP_ADDRESS="${USP_ADDRESS:-ukraine-status-panel.local}"
+CURRENT_PROFILE="$ROOT/firmware/ukraine-status-panel-features-preview-0.115.483-dev.yaml"
 cd "$ROOT/tests"
+# Some tests need files that only the private project tree has. They are listed
+# in tests/regression-needs.txt and skipped only while the file is missing.
+declare -A NEEDS REASONS
+while IFS='|' read -r name need reason; do
+  [[ -z "$name" || "$name" == \#* ]] && continue
+  NEEDS[$name]="$need"
+  REASONS[$name]="$reason"
+done < regression-needs.txt
+PASSED=0
+SKIPPED=0
+need_is_met() {
+  # "path" must exist; with "path::text" the file must also contain the text.
+  local path="${1%%::*}"
+  [[ "$path" == /* ]] || path="$ROOT/$path"
+  [[ -e "$path" ]] || return 1
+  [[ "$1" != *::* ]] || grep -qF -- "${1#*::}" "$path"
+}
+skip_without_needs() {
+  local need="${NEEDS[$1]:-}"
+  if [[ -z "$need" ]] || need_is_met "$need"; then return 1; fi
+  printf '\n==> %s [SKIP: %s; needs %s]\n' "$1" "${REASONS[$1]}" "$need"
+  SKIPPED=$((SKIPPED + 1))
+}
 run() {
+  if skip_without_needs "$1"; then return 0; fi
   printf '\n==> %s\n' "$1"
   "$PYTHON_BIN" "$1"
+  PASSED=$((PASSED + 1))
+}
+run_current() {
+  # Repeat a check of an older profile on the current one: TEST OPTION.
+  printf '\n==> %s [current profile]\n' "$1"
+  "$PYTHON_BIN" "$1" "$2" "$CURRENT_PROFILE"
+  PASSED=$((PASSED + 1))
 }
 run_profile() {
+  if skip_without_needs "$1"; then return 0; fi
   # Profile-specific tests use their reviewed historical YAML by default.
   # The suite-wide USP_CONFIG points to an older production configuration.
   printf '\n==> %s [profile fixture]\n' "$1"
   env -u USP_CONFIG "$PYTHON_BIN" "$1"
+  PASSED=$((PASSED + 1))
 }
 
 SETTLE_S="${USP_REGRESSION_SETTLE_S:-4}"
@@ -433,7 +467,9 @@ run power-touch-lvgl-native.py
 run settings-touch-layout.py
 run settings-hitbox-pilot-native.py
 run settings-sound-titles-native.py
+run_current settings-sound-titles-native.py --source
 run_profile settings-change-feedback-native.py
+run_current settings-change-feedback-native.py --config
 run settings-sound-titles-width-generated.py
 run settings-touch-lvgl-native.py
 run ui-touch-diagnostic-static.py
@@ -555,6 +591,7 @@ run home-cache-context-native.py
 run neptun-threat-points-native.py
 run neptun-threat-icons-static.py
 run fullscreen-region-watch-native.py
+run_current fullscreen-region-watch-native.py --config
 run r43318-region-watch452-native.py
 run r43318-region-watch457-native.py
 run review433-exact452-software-gate-native.py
@@ -569,6 +606,7 @@ run r43317-consolidated453-454-native.py
 run firmware-build-headroom-native.py
 run compile-preview-headroom-static.py
 run stable-markers-native.py
+run_current stable-markers-native.py --source
 run r43307-stable-markers453-native.py
 run threat-silhouette-assets-native.py
 run threat-silhouettes-static.py
@@ -586,11 +624,13 @@ run r43313-settings458-native.py
 run r43314-home-power453-native.py
 run r43314-home-power458-native.py
 run r43314-outage-confidence460-native.py
+run_current r43314-outage-confidence460-native.py --config
 run r43315-weather-quality461-native.py
 run r43317-frozen461-release-native.py
 run review433-readiness461-native.py
 run r43313-network-qr462-native.py
 run r43314-visible-outage463-native.py
+run_current r43314-visible-outage463-native.py --config
 run r43317-codegen463-path-audit-native.py
 run review433-readiness463-native.py
 run review433-expanded461-native.py
@@ -823,4 +863,5 @@ if [[ "${USP_RUN_BROWSER:-0}" == "1" ]]; then
 else
   printf '\n==> Web form browser checks [SKIP: set USP_RUN_BROWSER=1]\n'
 fi
+printf '\nTests passed: %d, skipped: %d\n' "$PASSED" "$SKIPPED"
 printf '\nRegression suite: PASS\n'
