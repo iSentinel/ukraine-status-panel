@@ -41,7 +41,7 @@ def execute(compiler, folder, adapter, authenticated):
     )
     binary = folder / suffix
     command += [str(ROOT / "tests" / name), "-o", str(binary)]
-    worker["checked_run"](command, 60)
+    worker["checked_run"](command, 300)
     worker["checked_run"]([str(binary)], 30)
 
 

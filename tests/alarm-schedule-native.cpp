@@ -87,11 +87,12 @@ static void weekdays_trust_and_jumps() {
   auto invalid = clock_at(26, 6, 59, 1792987140, 2);
   invalid.local.trusted = false;
   assert(schedule.poll(invalid) == 0);
-  assert(schedule.poll(clock_at(26, 7, 0, 1792987200, 2)) == 0);
+  // The clock is trusted again at 07:00 sharp: the alarm must not be lost.
+  assert(schedule.poll(clock_at(26, 7, 0, 1792987200, 2)) == 1);
   assert(schedule.poll(clock_at(27, 6, 59, 1793073540, 3)) == 0);
   assert(schedule.poll(clock_at(27, 7, 0, 1793073600, 3)) == 1);
   assert(schedule.configure(2, 421, 127, true));
-  assert(schedule.poll(clock_at(27, 7, 1, 1793077200, 3)) == 0);
+  assert(schedule.poll(clock_at(27, 7, 1, 1793077200, 3)) == 4);
   assert(schedule.poll(clock_at(27, 7, 2, 1793073660, 3)) == 0);
   assert(schedule.poll(clock_at(27, 7, 3, 1793073720, 3)) == 0);
 }
@@ -163,6 +164,59 @@ static void spring_forward_is_not_generic_catchup() {
   assert(exact_after_gap.poll(kyiv_spring_clock(4, 0, 1774746000)) == 1);
 }
 
+/** A restart or a stall of a few minutes must not lose the alarm. */
+static void short_gap_is_caught_up() {
+  for (unsigned late = 0; late < 15; ++late) {
+    Schedule boot;
+    assert(boot.configure(0, 420, 127, true));
+    const auto now = clock_at(21, 7, late, 1792555200 + late * 60);
+    assert(boot.poll(now) == (late < 10 ? 1 : 0));
+    assert(boot.poll(now) == 0);
+    Schedule stalled;
+    assert(stalled.configure(0, 420, 127, true));
+    assert(stalled.poll(clock_at(21, 6, 59, 1792555140)) == 0);
+    assert(stalled.poll(now) == (late < 10 ? 1 : 0));
+  }
+  Schedule midnight;
+  assert(midnight.configure(0, 1438, 127, true));
+  assert(midnight.poll(clock_at(22, 0, 2, 1792616520, 5)) == 0);
+  // Setting a time that has just passed does not ring while running.
+  Schedule edited;
+  assert(edited.poll(clock_at(21, 7, 3, 1792555380)) == 0);
+  assert(edited.configure(0, 420, 127, true));
+  assert(edited.poll(clock_at(21, 7, 4, 1792555440)) == 0);
+}
+
+/** Snooze rings once more; closing or switching off cancels it. */
+static void snooze_and_ring_limit() {
+  const uint32_t seven = 1792555200;
+  Schedule schedule;
+  assert(!schedule.ringing());
+  assert(schedule.configure(0, 420, 127, true));
+  assert(schedule.poll(clock_at(21, 7, 0, seven)) == 1 && schedule.ringing());
+  schedule.snooze();
+  assert(!schedule.active() && !schedule.ringing() && schedule.snoozed() == 1);
+  for (unsigned minute = 1; minute < 10; ++minute)
+    assert(schedule.poll(clock_at(21, 7, minute, seven + minute * 60)) == 0);
+  assert(schedule.poll(clock_at(21, 7, 10, seven + 600)) == 1);
+  assert(schedule.active() == 1 && schedule.active_minute(0) == 420);
+  for (unsigned minute = 11; minute < 20; ++minute) {
+    assert(schedule.poll(clock_at(21, 7, minute, seven + minute * 60)) == 0);
+    assert(schedule.ringing());
+  }
+  assert(schedule.poll(clock_at(21, 7, 20, seven + 1200)) == 0);
+  assert(!schedule.ringing() && schedule.active() == 1);
+  schedule.snooze();
+  schedule.dismiss();
+  assert(schedule.snoozed() == 0);
+  assert(schedule.poll(clock_at(21, 7, 30, seven + 1800)) == 0);
+  Schedule off;
+  assert(off.configure(1, 420, 127, true));
+  assert(off.poll(clock_at(21, 7, 0, seven)) == 2);
+  off.snooze();
+  assert(off.configure(1, 420, 127, false) && off.snoozed() == 0);
+}
+
 int main() {
   parsing_and_storage();
   normal_and_persistent_dedup();
@@ -171,7 +225,9 @@ int main() {
   repeated_dst_civil_minute();
   spring_forward_skipped_hour();
   spring_forward_is_not_generic_catchup();
+  short_gap_is_caught_up();
+  snooze_and_ring_limit();
   std::puts("ALARM_SCHEDULE=PASS bounded32B disabled_defaults parse weekdays "
-            "boot_sync_skip no_catchup multi_alarm edit_guard future_guard "
+            "catchup_10min snooze ring_limit multi_alarm edit_guard future_guard "
             "DST spring_forward reboot_dedup");
 }

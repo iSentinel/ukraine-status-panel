@@ -55,7 +55,7 @@ input[type="range"] { min-height: 44px; padding: 0; }
 .usp-card.control { min-height: 122px; }
 .usp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); }
 .usp-name { color: #b6c7da; font-size: .86rem; line-height: 1.45; margin-bottom: 9px; overflow-wrap: anywhere; }
-.usp-value { font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.usp-value { white-space: pre-line; font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .usp-muted { color: var(--color-muted-foreground); font-size: .8rem; line-height: 1.5; margin-top: 7px; overflow-wrap: anywhere; }
 .usp-actions { display: flex; align-items: center; gap: var(--space-md); margin-top: 9px; }
 .usp-actions>*{flex:1 1 0;min-width:0}

@@ -42,7 +42,7 @@ void AlarmManager::setup() {
 void AlarmManager::dump_config() {
   ESP_LOGCONFIG(TAG, "Alarm schedules: 3 slots, 32-byte storage, Europe/Kyiv");
   ESP_LOGCONFIG(
-      TAG, "  No boot/jump catch-up; firing guard attempted before notification");
+      TAG, "  Catch-up 10 min, snooze 10 min, sound stops after 10 min");
 }
 
 /** Save only explicit configuration changes and actual firing-day guards. */
@@ -150,6 +150,14 @@ void AlarmManager::dismiss() {
   schedule_.dismiss();
   update_trigger_.trigger();
   ESP_LOGI(TAG, "Alarm notification dismissed");
+}
+
+/** Close the window and ring again in a few minutes. */
+void AlarmManager::snooze() {
+  if (!schedule_.active()) return;
+  schedule_.snooze();
+  update_trigger_.trigger();
+  ESP_LOGI(TAG, "Alarm snoozed for %u min", ::usp_alarm_schedule::SNOOZE_MINUTES);
 }
 
 /** Poll the existing clock; no external requests or synthetic device time. */

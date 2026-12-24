@@ -151,6 +151,7 @@ void AlertScanner::finish_object_() {
   }
   result_.levels[static_cast<size_t>(index)] = std::max(
       result_.levels[static_cast<size_t>(index)], level);
+  if (current_array_ == 2) result_.whole_regions |= 1UL << index;
 }
 
 void AlertScanner::accept_value_() {
@@ -219,6 +220,7 @@ void AlertScanner::array_(char value) {
     ++array_depth_;
     if (expect_array_) {
       seen_arrays_ |= expect_array_;
+      current_array_ = expect_array_;
       expect_array_ = 0;
       in_alert_array_ = true;
       alert_array_depth_ = array_depth_;

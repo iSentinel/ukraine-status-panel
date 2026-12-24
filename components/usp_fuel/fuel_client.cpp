@@ -33,27 +33,38 @@ bool time_reached(uint32_t now, uint32_t target) {
   return static_cast<int32_t>(now - target) >= 0;
 }
 
+// One page being read, and whether it was dropped for an alert update.
+struct Download {
+  FuelTableScanner scanner;
+  bool interrupted{false};
+};
+
 // Pass every received piece of the page to the table reader.
 esp_err_t feed_scanner(esp_http_client_event_t *event) {
-  auto *scanner = static_cast<FuelTableScanner *>(event->user_data);
-  if (scanner == nullptr || event->event_id != HTTP_EVENT_ON_DATA ||
+  auto *download = static_cast<Download *>(event->user_data);
+  if (download == nullptr || event->event_id != HTTP_EVENT_ON_DATA ||
       event->data_len <= 0)
     return ESP_OK;
-  scanner->feed(static_cast<const char *>(event->data), event->data_len);
+  auto &scanner = download->scanner;
+  scanner.feed(static_cast<const char *>(event->data), event->data_len);
   // Stop downloading once the table is read or the page is too large.
-  return scanner->overflow() || scanner->complete() ? ESP_FAIL : ESP_OK;
+  if (scanner.overflow() || scanner.complete()) return ESP_FAIL;
+  // The page takes several seconds; air alerts must not wait for it.
+  download->interrupted = usp_network::https_critical_waiters().load(
+      std::memory_order_acquire) != 0;
+  return download->interrupted ? ESP_FAIL : ESP_OK;
 }
 
 // Settings of one HTTPS request. The connection is closed afterwards so
 // its memory returns to the alert and weather clients.
-esp_http_client_config_t request_config(const char *url, void *scanner) {
+esp_http_client_config_t request_config(const char *url, Download *download) {
   esp_http_client_config_t config = {};
   config.url = url;
   config.method = HTTP_METHOD_GET;
   config.timeout_ms = 10000;
   config.user_agent = USER_AGENT;
   config.event_handler = feed_scanner;
-  config.user_data = scanner;
+  config.user_data = download;
   config.buffer_size = 2048;
   config.buffer_size_tx = 1024;
 #if CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
@@ -130,10 +141,12 @@ void FuelClient::process_request_() {
   FuelTable table;
   const Fetch result = region_id == 0 ? Fetch::NO_PAGE
                                       : this->fetch_(region_id, &table);
-  if (result == Fetch::GATE_BUSY) {
+  if (result == Fetch::GATE_BUSY &&
+      ++this->interruptions_ < MAX_INTERRUPTIONS) {
     this->schedule_(GATE_BUSY_RETRY_MS);
     return;
   }
+  this->interruptions_ = 0;
   if (result == Fetch::OK) {
     this->store_(region_id, table);
   } else {
@@ -141,7 +154,8 @@ void FuelClient::process_request_() {
     this->snapshot_.fetch_ok = false;
     this->snapshot_.supported = result != Fetch::NO_PAGE;
   }
-  this->schedule_(result == Fetch::FAILED ? RETRY_MS : this->refresh_interval_ms_);
+  this->schedule_(result == Fetch::FAILED || result == Fetch::GATE_BUSY
+                      ? RETRY_MS : this->refresh_interval_ms_);
   this->update_pending_.store(true);
 }
 
@@ -155,8 +169,9 @@ FuelClient::Fetch FuelClient::fetch_(uint16_t region_id, FuelTable *table) {
   char url[96];
   std::snprintf(url, sizeof(url), URL_FORMAT, slug);
   // The reader holds about 2 KB of tables; keep it off the task stack.
-  auto scanner = std::make_unique<FuelTableScanner>();
-  const auto config = request_config(url, scanner.get());
+  auto download = std::make_unique<Download>();
+  const auto &scanner = download->scanner;
+  const auto config = request_config(url, download.get());
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client == nullptr) return Fetch::FAILED;
   esp_http_client_set_header(client, "Accept", "text/html");
@@ -165,13 +180,17 @@ FuelClient::Fetch FuelClient::fetch_(uint16_t region_id, FuelTable *table) {
   const int status = esp_http_client_get_status_code(client);
   esp_http_client_cleanup(client);
   // The download is stopped on purpose once the table is complete.
-  const bool ok = scanner->complete() && status == 200;
+  if (download->interrupted) {
+    ESP_LOGI(TAG, "Fuel download stopped: air alerts need the network");
+    return Fetch::GATE_BUSY;
+  }
+  const bool ok = scanner.complete() && status == 200;
   ESP_LOGI(TAG, "Fuel %s status=%d err=%s bytes=%lu rows=%u ok=%s", slug,
            status, esp_err_to_name(error),
-           static_cast<unsigned long>(scanner->bytes()),
-           static_cast<unsigned>(scanner->table().count), YESNO(ok));
+           static_cast<unsigned long>(scanner.bytes()),
+           static_cast<unsigned>(scanner.table().count), YESNO(ok));
   if (!ok) return Fetch::FAILED;
-  *table = scanner->table();
+  *table = scanner.table();
   return Fetch::OK;
 }
 

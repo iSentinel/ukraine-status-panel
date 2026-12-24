@@ -47,11 +47,14 @@ constexpr unsigned lang(unsigned language) { return language < 2 ? language : 2;
 /**
  * Sort a normalized alert state (see usp_alert_state::normalize).
  * 1 = all clear, 0 = no data, drones and air threat = warning,
- * everything else = alert.
+ * everything else = alert. An official red level (2) is always an alert,
+ * also when only drones are seen.
  */
-constexpr Level level_of(bool valid, bool supported, int state) {
+constexpr Level level_of(bool valid, bool supported, int state,
+                         uint8_t official = 0) {
   if (!valid || !supported || state == 0) return Level::NO_DATA;
   if (state == 1) return Level::CALM;
+  if (official >= 2) return Level::ALERT;
   if (state == 2 || state == 8) return Level::WARNING;
   return Level::ALERT;
 }
@@ -109,12 +112,16 @@ inline const char *state_word(Level level, const char *kind,
  * state       - normalized alert state of the region.
  * since_epoch - when the current alert started (0 = unknown).
  * now_epoch   - current time (0 = clock not set yet).
+ * official    - official level: 0 none, 1 yellow, 2 red.
+ * note        - short extra words after the state ("" = none): "part of
+ *               the region" or a threat seen without an official alert.
  */
 inline View present(const char *region, const char *kind, bool valid,
                     bool supported, int state, uint32_t since_epoch,
-                    uint32_t now_epoch, unsigned language) {
+                    uint32_t now_epoch, unsigned language,
+                    uint8_t official = 0, const char *note = "") {
   View view;
-  view.level = level_of(valid, supported, state);
+  view.level = level_of(valid, supported, state, official);
   view.style = style_of(view.level);
   view.text = region != nullptr ? region : "";
   view.text += "\n";  // The state goes on the second line.
@@ -123,6 +130,8 @@ inline View present(const char *region, const char *kind, bool valid,
     const std::string lasting = duration(since_epoch, now_epoch, language);
     if (!lasting.empty()) view.text += " · " + lasting;
   }
+  if (view.level != Level::NO_DATA && note != nullptr && note[0] != '\0')
+    view.text += std::string(" · ") + note;
   return view;
 }
 

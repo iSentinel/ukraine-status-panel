@@ -40,6 +40,7 @@ esphome:
     - include/usp_design_region_strip.h
     - include/usp_design_alert_list.h
     - include/usp_design_night.h
+    - include/usp_own_alert.h
     - include/usp_theme.h
     - include/usp_theme_paint.h
     - include/usp_theme_apply.h
@@ -106,6 +107,11 @@ esphome:
     - include/usp_ui_power_quality_palette457.h
     - include/usp_power_atomic_text457.h
     - include/usp_outage_next460.h
+    - include/usp_outage_ahead.h
+    - include/usp_network_trial.h
+    - include/usp_source_report.h
+    - include/usp_spotify_next.h
+    - include/usp_spotify_skip.h
     - include/usp_stripe_composer.h
     - include/usp_stripe_bandwidth_probe.h
     - include/usp_wifi_icon.h
@@ -448,6 +454,7 @@ interval:
           }
   - interval: 1s
     then:
+      - script.execute: own_alert_tick
       - script.execute: refresh_lcd_fullscreen_context
       - script.execute: refresh_alarm_save_buttons
       - script.execute: refresh_wifi_icon
@@ -1411,6 +1418,27 @@ select:
       sorting_group_id: web_group_settings
       sorting_weight: 5
   # THEME_END: web-select
+  # WEB_RUNTIME_BEGIN: own-alert-select
+  - platform: template
+    id: web_own_alert_mode
+    name: "Alert Window"
+    entity_category: config
+    options:
+      - "Off"
+      - "Red level only"
+      - "Yellow and red levels"
+    update_interval: 5s
+    lambda: |-
+      return id(web_own_alert_mode).at(static_cast<size_t>(
+          usp_own_alert::mode_from(id(own_alert_mode))));
+    set_action:
+      - lambda: |-
+          const auto index = id(web_own_alert_mode).index_of(x);
+          if (index.has_value()) id(own_alert_mode) = static_cast<uint8_t>(*index);
+    web_server:
+      sorting_group_id: web_group_settings
+      sorting_weight: 36
+  # WEB_RUNTIME_END: own-alert-select
   # WEB_RUNTIME_BEGIN: location-region-select
   - platform: template
     id: web_selected_region_select
@@ -2331,6 +2359,23 @@ globals:
     restore_value: no
     initial_value: "false"
 
+  # Which settings did not work: 0 none, 1 new Wi-Fi, 2 static address.
+  - id: web_network_fallback
+    type: uint8_t
+    restore_value: no
+    initial_value: "0"
+
+  # True after the Apply button, false when the address is set at start.
+  - id: web_network_by_owner
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  - id: web_network_gateway_tries
+    type: int
+    restore_value: no
+    initial_value: "0"
+
   # What Spotify does when an air-raid alert starts in the home region:
   # 0 = nothing, 1 = pause, 2 = quieter. Kept after a restart.
   - id: spotify_alert_action
@@ -2443,6 +2488,42 @@ globals:
     type: uint8_t
     restore_value: no
     initial_value: "0"
+
+  # Official alert level of the region: 0 none, 1 yellow, 2 red.
+  - id: selected_threat_official
+    type: uint8_t
+    restore_value: no
+    initial_value: "0"
+
+  # Threat type seen in the region while there is no official alert.
+  - id: selected_threat_sighted
+    type: uint8_t
+    restore_value: no
+    initial_value: "0"
+
+  # True when only some districts of the region have the alert.
+  - id: selected_threat_part
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # Which alerts open the alert window: 0 none, 1 red, 2 yellow and red.
+  - id: own_alert_mode
+    type: uint8_t
+    restore_value: yes
+    initial_value: "2"
+
+  # The alert window closes at this millis() value; 0 = it is closed.
+  - id: own_alert_hide_at_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+
+  # The screen was off before the window opened, so turn it off again.
+  - id: own_alert_woke_screen
+    type: bool
+    restore_value: no
+    initial_value: "false"
 
   - id: selected_threat_sequence
     type: uint32_t
@@ -4493,6 +4574,65 @@ lvgl:
                   - !include {file: widgets/spotify_library_card.yaml, vars: {index: 6}}
                   - !include {file: widgets/spotify_library_card.yaml, vars: {index: 7}}
         # WEB_RUNTIME_END: spotify-library-modal
+        # OWN_ALERT_BEGIN: window
+        # Alert or all-clear in the home region. It closes by itself.
+        - obj:
+            id: own_alert_window
+            x: 0
+            y: 0
+            width: 1024
+            height: 600
+            bg_color: 0x7F1D1D
+            bg_opa: 100%
+            pad_all: 0
+            border_width: 0
+            radius: 0
+            hidden: true
+            clickable: true
+            scrollable: false
+            on_click:
+              - script.execute: own_alert_close
+            widgets:
+              - label:
+                  id: own_alert_title
+                  x: 32
+                  y: 150
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_bold_36
+                  text_color: 0xFFFFFF
+              - label:
+                  id: own_alert_region
+                  x: 32
+                  y: 220
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_i18n_36
+                  text_color: 0xFFFFFF
+              - label:
+                  id: own_alert_details
+                  x: 32
+                  y: 290
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_i18n_28
+                  text_color: 0xFFFFFF
+              - button:
+                  id: own_alert_button
+                  x: 312
+                  y: 400
+                  width: 400
+                  height: 72
+                  radius: 12
+                  text: ""
+                  text_font: usp_i18n_28
+                  bg_color: 0x16263A
+                  on_click:
+                    - script.execute: own_alert_close
+        # OWN_ALERT_END: window
         - obj:
             id: alarm_notification
             x: 0
@@ -4536,10 +4676,21 @@ lvgl:
                   text_align: CENTER
                   text_font: usp_i18n_18
               - button:
-                  id: alarm_dismiss
-                  x: 312
+                  id: alarm_snooze
+                  x: 212
                   y: 415
-                  width: 400
+                  width: 290
+                  height: 56
+                  text: "10 more minutes"
+                  text_font: usp_i18n_24
+                  bg_color: 0x263D57
+                  on_click:
+                    - lambda: id(personal_alarms).snooze();
+              - button:
+                  id: alarm_dismiss
+                  x: 522
+                  y: 415
+                  width: 290
                   height: 56
                   text: "Dismiss"
                   text_font: usp_i18n_24
@@ -7426,7 +7577,7 @@ lvgl:
               width: 968
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # WEATHER / 7 DAYS
@@ -8040,7 +8191,7 @@ lvgl:
               width: 968
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # WEATHER / DETAILS
@@ -8214,7 +8365,7 @@ lvgl:
               height: 36
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
           - label:
               id: weather_details_context
               x: 28
@@ -8223,7 +8374,7 @@ lvgl:
               height: 22
               text: "--"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # MAP
@@ -10210,7 +10361,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x2563EB
                     text: "STD"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -10224,7 +10375,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "CVD"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -10238,7 +10389,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "MONO"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -10253,7 +10404,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "CALM"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -11018,7 +11169,7 @@ lvgl:
                 - label:
                     x: 250
                     y: 102
-                    text: "24 MHz / DIRECT"
+                    text: "20 MHz / DIRECT"
                     text_font: montserrat_18
                     text_color: 0x4ADE80
 
@@ -11755,7 +11906,7 @@ lvgl:
                     text: "No history"
                     text_align: CENTER
                     text_font: usp_i18n_20
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 # Temperature chart pieces: one template.
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: temp, color: 0xF59E0B, index: 0}}
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: temp, color: 0xF59E0B, index: 1}}
@@ -11775,7 +11926,7 @@ lvgl:
                     y: 218
                     text: "-24 h"
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 - label:
                     id: room_temp_time_right
                     x: 360
@@ -11784,7 +11935,7 @@ lvgl:
                     text: "now"
                     text_align: RIGHT
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
 
           - obj:
               x: 516
@@ -11821,7 +11972,7 @@ lvgl:
                     text: "No history"
                     text_align: CENTER
                     text_font: usp_i18n_20
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 # Humidity chart pieces: one template.
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: humidity, color: 0x38BDF8, index: 0}}
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: humidity, color: 0x38BDF8, index: 1}}
@@ -11841,7 +11992,7 @@ lvgl:
                     y: 218
                     text: "-24 h"
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 - label:
                     id: room_humidity_time_right
                     x: 372
@@ -11850,7 +12001,7 @@ lvgl:
                     text: "now"
                     text_align: RIGHT
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
 
 
       - id: page_alarms
@@ -12819,8 +12970,7 @@ lvgl:
                     # WEB_RUNTIME_BEGIN: spotify_prev-control
                     on_click:
                       - lambda: |-
-                          id(spotify_auth_api).request_control(usp_spotify_controls::Command::PREVIOUS);
-                      - script.execute: refresh_spotify_ui
+                          id(spotify_side_button).execute(false);
                     # WEB_RUNTIME_END: spotify_prev-control
                 - button:
                     id: spotify_play
@@ -12829,7 +12979,8 @@ lvgl:
                     width: 120
                     height: 56
                     radius: 10
-                    bg_color: 0x1DB954
+                    # White on this green is hard to read (2.6:1).
+                    bg_color: 0x12783A
                     text: "Play"
                     text_font: usp_i18n_18
                     # WEB_RUNTIME_BEGIN: spotify_play-control
@@ -12851,8 +13002,7 @@ lvgl:
                     # WEB_RUNTIME_BEGIN: spotify_next-control
                     on_click:
                       - lambda: |-
-                          id(spotify_auth_api).request_control(usp_spotify_controls::Command::NEXT);
-                      - script.execute: refresh_spotify_ui
+                          id(spotify_side_button).execute(true);
                     # WEB_RUNTIME_END: spotify_next-control
                 - button:
                     id: spotify_device
@@ -12920,12 +13070,12 @@ lvgl:
                 - label:
                     id: spotify_connection_hint
                     x: 24
-                    y: 382
+                    y: 376
                     width: 568
-                    height: 40
+                    height: 48
                     text: "Controls appear after you sign in to Spotify."
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                     long_mode: WRAP
 
       - id: page_ai_quota466
@@ -13554,8 +13704,10 @@ script:
           lv_label_set_text(id(alarm_notification_title), usp_alarm_ui::title(language));
           lv_label_set_text(id(alarm_notification_body), body.c_str());
           lv_label_set_text(id(alarm_notification_sound), id(alarm_sound_enabled) ?
+              !manager.ringing() ? usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::SOUND_ENDED) :
               usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::NOTIFY_SOUND_ON) :
               usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::NOTIFY_SOUND_OFF));
+          lv_label_set_text(lv_obj_get_child(id(alarm_snooze), 0), usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::SNOOZE));
           lv_label_set_text(lv_obj_get_child(id(alarm_dismiss), 0), usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::DISMISS));
       # WEB_RUNTIME_BEGIN: alarm-state-publish
       - component.update: web_alarm_status
@@ -14161,6 +14313,29 @@ script:
           }
   # WEB_RUNTIME_END: spotify-device-modal-scripts
 
+  # WEB_RUNTIME_BEGIN: spotify-side-button
+  # Previous/next track; inside a podcast, 15 seconds back or forward.
+  - id: spotify_side_button
+    mode: restart
+    parameters:
+      forward: bool
+    then:
+      - lambda: |-
+          usp_spotify_playback_worker::PlaybackState state{};
+          usp_spotify_tokens::Phase phase=usp_spotify_tokens::Phase::IDLE;
+          const uint32_t now=millis();
+          if (id(spotify_auth_api).copy_playback(&state,&phase) &&
+              usp_spotify_lcd::value_capabilities(state,phase,now).skip) {
+            id(spotify_auth_api).request_seek(usp_spotify_skip::target(
+                state.snapshot,now-state.updated_at,
+                forward ? usp_spotify_skip::SECONDS : -usp_spotify_skip::SECONDS));
+            return;
+          }
+          id(spotify_auth_api).request_control(forward ?
+              usp_spotify_controls::Command::NEXT : usp_spotify_controls::Command::PREVIOUS);
+      - script.execute: refresh_spotify_ui
+  # WEB_RUNTIME_END: spotify-side-button
+
   - id: refresh_spotify_ui
     mode: restart
     then:
@@ -14178,8 +14353,24 @@ script:
               id(spotify_elapsed),id(spotify_duration),id(spotify_art_placeholder_label),id(spotify_art_caption),id(spotify_art_hint),id(spotify_volume_caption),
               id(spotify_device_caption),id(spotify_device_value),id(spotify_connection_hint),id(spotify_prev),id(spotify_play),id(spotify_next),id(spotify_device),id(spotify_progress),id(spotify_volume)};
           const auto value_controls=usp_spotify_lcd::value_capabilities(state,phase,millis());
+          // The queue window has its own refresh, so do not ask twice.
+          // The last answer stays when the worker holds the data for a moment.
+          static std::string next_line;
+          auto *queue=usp_spotify_queue_modal::runtime();
+          if(queue!=nullptr && state.snapshot.has_item &&
+             lv_obj_has_flag(id(spotify_queue_modal),LV_OBJ_FLAG_HIDDEN)) {
+            static usp_spotify_next::Asked asked;
+            uint32_t updated_at=0;
+            const bool matched=id(spotify_auth_api).copy_queue(&queue->queue,&updated_at) &&
+                usp_spotify_next::matches(queue->queue,state.snapshot);
+            if(matched)next_line=usp_spotify_next::line(queue->queue,id(ui_language));
+            else if(asked.track!=state.snapshot.media_key)next_line.clear();
+            if(usp_spotify_next::due(asked,state.snapshot.media_key,matched,millis()) &&
+               id(spotify_auth_api).request_queue_refresh())
+              usp_spotify_next::remember(&asked,state.snapshot.media_key,millis());
+          }
           usp_spotify_lcd::render(widgets,view,id(ui_language),usp_spotify_artwork_lcd::controller().visible(),
-              controls,value_controls,phase==usp_spotify_tokens::Phase::CONNECTED);
+              controls,value_controls,phase==usp_spotify_tokens::Phase::CONNECTED,next_line.c_str());
       - script.execute: refresh_spotify_queue_modal
       - script.execute: refresh_spotify_modes_modal
       - script.execute: refresh_spotify_like_button
@@ -14701,6 +14892,7 @@ script:
                 tag: usp.network
                 level: INFO
                 format: "Restoring persisted static IPv4 profile after Wi-Fi connect"
+            - lambda: id(web_network_by_owner) = false;
             - script.execute: apply_network_ip_profile
 
   - id: apply_network_profile
@@ -14711,6 +14903,8 @@ script:
           id(web_network_apply_in_progress) = false;
           id(web_network_apply_failed) = false;
           id(web_network_reconnect_required) = false;
+          id(web_network_fallback) = 0;
+          id(web_network_by_owner) = true;
 
           auto *wifi = ::esphome::wifi::global_wifi_component;
           if (wifi == nullptr) {
@@ -14754,14 +14948,17 @@ script:
                    YESNO(credentials_changed));
 
           if (!credentials_changed) return;
-          // Persist only an actual credential change to avoid unnecessary NVS writes.
-          wifi->save_wifi_sta(ssid, password);
+          // Only try the new network here. It is saved after it has worked, so
+          // a typing error or a power cut now brings back the old network.
+          usp_network_trial::trial().before = current;
+          usp_network_trial::trial().next = sta;
+          wifi->set_sta(sta);
           // A reconnect is allowed only here, from an explicit Apply action. Boot
           // restore never calls this script, preventing the initial-scan race fixed
           // in 0.115.182.
           wifi->restart_adapter();
       # Clear the private staged password after every Apply attempt.
-      # The local transaction copy above is already consumed/persisted if needed.
+      # The trial keeps its own copy until the new network answers.
       - lambda: id(web_network_password).clear_value();
       - component.update: web_network_profile_status
       - if:
@@ -14772,24 +14969,38 @@ script:
                 condition:
                   lambda: return id(web_network_reconnect_required);
                 then:
+                  # Let the old connection close first.
+                  - delay: 2s
                   - wait_until:
                       condition:
                         lambda: |-
                           auto *wifi = ::esphome::wifi::global_wifi_component;
                           return wifi != nullptr && wifi->is_connected();
-                      timeout: 30s
+                      timeout: 45s
                   - if:
                       condition:
                         lambda: |-
                           auto *wifi = ::esphome::wifi::global_wifi_component;
                           return wifi != nullptr && wifi->is_connected();
                       then:
+                        - lambda: |-
+                            auto &trial = usp_network_trial::trial();
+                            auto *wifi = ::esphome::wifi::global_wifi_component;
+                            wifi->save_wifi_sta(std::string(trial.next.get_ssid()),
+                                                std::string(trial.next.get_password()));
+                            trial.clear();
+                            ESP_LOGI("usp.network", "New Wi-Fi works and is saved");
                         - script.execute: apply_network_ip_profile
                       else:
                         - lambda: |-
                             id(web_network_apply_failed) = true;
                             id(web_network_apply_in_progress) = false;
-                            ESP_LOGW("usp.network", "Wi-Fi reconnect timed out; IP profile not applied");
+                            id(web_network_fallback) = 1;
+                            auto *wifi = ::esphome::wifi::global_wifi_component;
+                            wifi->set_sta(usp_network_trial::trial().before);
+                            usp_network_trial::trial().clear();
+                            wifi->restart_adapter();
+                            ESP_LOGW("usp.network", "New Wi-Fi did not connect; back to the old one");
                         - component.update: web_network_profile_status
                 else:
                   - script.execute: apply_network_ip_profile
@@ -14849,7 +15060,9 @@ script:
               esp_netif_str_to_ip4(id(web_network_gateway).state.c_str(),
                                    &info.gw) != ESP_OK ||
               esp_netif_str_to_ip4(id(web_network_subnet).state.c_str(),
-                                   &info.netmask) != ESP_OK) {
+                                   &info.netmask) != ESP_OK ||
+              !usp_network_trial::plausible(info.ip.addr, info.gw.addr,
+                                            info.netmask.addr)) {
             id(web_network_apply_failed) = true;
             ESP_LOGW("usp.network", "Static IPv4 profile rejected");
             return;
@@ -14922,6 +15135,43 @@ script:
       - lambda: |-
           id(web_network_apply_in_progress) = false;
           id(web_network_reconnect_required) = false;
+      - component.update: web_network_profile_status
+      - script.execute: check_static_gateway
+
+  # A static address is useless when the router does not answer. The panel then
+  # takes an automatic address until the next connection, so the page stays
+  # reachable. The saved settings are not changed.
+  - id: check_static_gateway
+    mode: restart
+    then:
+      - lambda: |-
+          id(web_network_gateway_tries) = 0;
+          auto *wifi = ::esphome::wifi::global_wifi_component;
+          auto *netif = wifi == nullptr ? nullptr : wifi->get_esp_netif_sta();
+          esp_netif_dhcp_status_t dhcp = ESP_NETIF_DHCP_INIT;
+          // With an automatic address there is nothing to check.
+          if (netif == nullptr || esp_netif_dhcpc_get_status(netif, &dhcp) != ESP_OK ||
+              dhcp != ESP_NETIF_DHCP_STOPPED) return;
+          usp_network_trial::forget_neighbours(netif);
+          id(web_network_gateway_tries) = usp_network_trial::tries(id(web_network_by_owner));
+      - while:
+          condition:
+            lambda: return id(web_network_gateway_tries) > 0;
+          then:
+            - lambda: |-
+                auto *wifi = ::esphome::wifi::global_wifi_component;
+                // Without Wi-Fi stop: the next connection starts a new check.
+                if (!wifi->is_connected() ||
+                    usp_network_trial::gateway_answers(wifi->get_esp_netif_sta())) {
+                  id(web_network_gateway_tries) = 0;
+                  return;
+                }
+                if (--id(web_network_gateway_tries) > 0) return;
+                id(web_network_fallback) = 2;
+                const esp_err_t rc = esp_netif_dhcpc_start(wifi->get_esp_netif_sta());
+                ESP_LOGW("usp.network", "Router does not answer; automatic address: %s",
+                         esp_err_to_name(rc));
+            - delay: !lambda return usp_network_trial::ASK_EVERY_MS;
       - component.update: web_network_profile_status
 
   # WEB_RUNTIME_END: network-profile-script
@@ -15105,7 +15355,7 @@ script:
     then:
       - while:
           condition:
-            lambda: return id(personal_alarms).active() && id(alarm_sound_enabled);
+            lambda: return id(personal_alarms).ringing() && id(alarm_sound_enabled);
           then:
             - logger.log:
                 tag: usp.alarm
@@ -15114,6 +15364,121 @@ script:
                 id: panel_buzzer
                 rtttl: "alarm:d=16,o=6,b=120:c,8p,c"
             - delay: 6s
+      # The window now says that the sound has ended.
+      - script.execute: refresh_alarm_state
+
+  # OWN_ALERT_BEGIN: scripts
+  # Once per second: look for a change in the home region and close the
+  # window when its time is over. The rules live in usp_own_alert.h.
+  - id: own_alert_tick
+    mode: restart
+    then:
+      - lambda: |-
+          namespace own = usp_own_alert;
+          if (!id(lcd_navigation_ready)) return;
+          const auto level = own::level_from(
+              id(alert_live_state) == 1, id(selected_threat_valid),
+              id(selected_threat_supported), id(selected_threat_official));
+          const auto event = own::watcher().tick(
+              id(ui_selected_region_id), level, own::mode_from(id(own_alert_mode)));
+          if (event != own::Event::NONE) {
+            ESP_LOGI("usp.own_alert", "Alert window event=%u", static_cast<unsigned>(event));
+            id(own_alert_show).execute(static_cast<int>(event), false);
+            return;
+          }
+          const uint32_t until = id(own_alert_hide_at_ms);
+          if (until != 0 && static_cast<int32_t>(millis() - until) >= 0)
+            id(own_alert_timeout).execute();
+
+  # Draw the window, wake the screen and play the sound.
+  # kind: 1 yellow, 2 red, 3 all-clear. test: opened by the owner's button.
+  - id: own_alert_show
+    mode: restart
+    parameters:
+      kind: int
+      test: bool
+    then:
+      - lambda: |-
+          namespace own = usp_own_alert;
+          const auto event = static_cast<own::Event>(kind);
+          const uint8_t lang = id(ui_language);
+          const auto style = own::style(event);
+          const std::string details = test ? std::string(own::test_text(lang)) :
+              own::details(event, usp_alert_rows::kind(id(selected_threat_state), lang),
+                           id(selected_threat_part), lang);
+          lv_label_set_text(id(own_alert_title), own::title(event, lang));
+          lv_label_set_text(id(own_alert_region), usp_map_touch::region_name(
+              id(ui_selected_region_id), lang));
+          lv_label_set_text(id(own_alert_details), details.c_str());
+          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0), own::close_text(lang));
+          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(style.fill), LV_PART_MAIN);
+          usp_quick_shade::shade().close_now();
+          usp_lcd_navigation::hidden(id(own_alert_window), false);
+          auto &nav = usp_lcd_navigation::controller();
+          if (!nav.modal_open()) nav.set_modal_root(id(own_alert_window));
+          const uint32_t until = millis() + own::shown_ms(event);
+          id(own_alert_hide_at_ms) = until == 0 ? 1 : until;
+          // The dim night screen would hide the colour, so leave it for now.
+          id(night_wake_until_ms) = until;
+      - if:
+          condition:
+            lvgl.is_paused:
+          then:
+            - lambda: id(own_alert_woke_screen) = true;
+            - lvgl.resume:
+      - script.execute: refresh_night_mode
+      - if:
+          condition:
+            lambda: |-
+              // Never talk over the wake-up alarm; it is already sounding.
+              if (id(personal_alarms).active()) return false;
+              const auto now = id(panel_time).now();
+              const bool quiet = now.is_valid() && usp_design_night::in_window(
+                  now.hour * 60 + now.minute,
+                  usp_design_night::hour_or(id(night_start_hour), 23),
+                  usp_design_night::hour_or(id(night_end_hour), 7));
+              return test || usp_own_alert::audible(
+                  static_cast<usp_own_alert::Event>(kind), id(ui_sound_enabled), quiet);
+          then:
+            - rtttl.stop:
+                id: panel_buzzer
+            - rtttl.play:
+                id: panel_buzzer
+                rtttl: !lambda |-
+                  return std::string(usp_own_alert::melody(static_cast<usp_own_alert::Event>(kind)));
+
+  # The owner touched the window: close it and keep the screen on.
+  - id: own_alert_close
+    mode: restart
+    then:
+      - lambda: |-
+          id(own_alert_hide_at_ms) = 0;
+          id(own_alert_woke_screen) = false;
+          usp_lcd_navigation::hidden(id(own_alert_window), true);
+          auto &nav = usp_lcd_navigation::controller();
+          if (nav.modal_root() == id(own_alert_window)) nav.set_modal_root(nullptr);
+      - if:
+          condition:
+            lambda: return !id(personal_alarms).active();
+          then:
+            - rtttl.stop:
+                id: panel_buzzer
+
+  # Nobody touched the window: put the screen back as it was.
+  - id: own_alert_timeout
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return id(own_alert_woke_screen);
+          then:
+            - script.execute: own_alert_close
+            - lvgl.pause:
+                show_snow: false
+          else:
+            - script.execute: own_alert_close
+      - script.execute: refresh_night_mode
+  # OWN_ALERT_END: scripts
 
   - id: play_buzzer_test
     mode: restart
@@ -15344,6 +15709,12 @@ script:
           lv_obj_set_style_bg_color(
               id(palette_calm_button),
               usp_theme_paint::fill(mode == 3 ? active : idle), LV_PART_MAIN);
+          lv_obj_t *const buttons[] = {
+              id(palette_standard_button), id(palette_accessible_button),
+              id(palette_mono_button), id(palette_calm_button)};
+          for (uint8_t index = 0; index < 4; ++index)
+            usp_lcd_navigation::button_text(
+                buttons[index], usp_alert_palette::mode_name(index, id(ui_language)));
       - script.execute: refresh_selected_neptun_ui
 
   - id: refresh_alert_map_palette_ui
@@ -15802,11 +16173,16 @@ script:
               esphome::usp_neptun::region_alert_index);
           const bool changed = id(selected_threat_valid) != value.valid ||
               id(selected_threat_supported) != value.supported ||
-              id(selected_threat_state) != value.state || id(selected_threat_flags) != value.flags;
+              id(selected_threat_state) != value.state || id(selected_threat_flags) != value.flags ||
+              id(selected_threat_official) != value.official ||
+              id(selected_threat_sighted) != value.sighted || id(selected_threat_part) != value.part;
           id(selected_threat_valid) = value.valid;
           id(selected_threat_supported) = value.supported;
           id(selected_threat_state) = value.state;
           id(selected_threat_flags) = value.flags;
+          id(selected_threat_official) = value.official;
+          id(selected_threat_sighted) = value.sighted;
+          id(selected_threat_part) = value.part;
           id(selected_threat_sequence) = value.sequence;
           if (changed) {
             id(selected_threat_updates)++;
@@ -15924,7 +16300,8 @@ script:
           const int minute = now.is_valid() ? now.hour * 60 + now.minute : 0;
           const bool own_alert = usp_design_region_strip::level_of(
               id(selected_threat_valid), id(selected_threat_supported),
-              id(selected_threat_state)) == usp_design_region_strip::Level::ALERT;
+              id(selected_threat_state), id(selected_threat_official)) ==
+              usp_design_region_strip::Level::ALERT;
           const bool show = night::should_show(
               id(night_mode_enabled), now.is_valid(), minute,
               night::hour_or(id(night_start_hour), 23),
@@ -15973,12 +16350,19 @@ script:
           const uint32_t now_epoch =
               now.is_valid() ? static_cast<uint32_t>(now.timestamp) : 0U;
           const int state = id(selected_threat_state);
+          std::string note;
+          if (id(selected_threat_sighted) != 0) {
+            note = usp_own_alert::sighted_text(
+                usp_alert_rows::kind(id(selected_threat_sighted), lang), lang);
+          } else if (id(selected_threat_part)) {
+            note = usp_own_alert::part_text(lang);
+          }
           const auto view = usp_design_region_strip::present(
               usp_map_touch::region_name(id(ui_selected_region_id), lang),
               usp_alert_rows::kind(state, lang),
               id(selected_threat_valid), id(selected_threat_supported), state,
               id(history_store).threat_since(id(ui_selected_region_id)),
-              now_epoch, lang);
+              now_epoch, lang, id(selected_threat_official), note.c_str());
           auto *label = id(dashboard_region_strip);
           // Same text means same colours: skip the redraw.
           if (std::strcmp(lv_label_get_text(label), view.text.c_str()) == 0)
@@ -17066,7 +17450,7 @@ script:
                   id(dashboard_outage_status_label), status_text.c_str());
               const auto now = id(panel_time).now();
               const int minute = now.is_valid() ? now.hour * 60 + now.minute : -1;
-              const auto summary = usp_outage_next460::home(view.timeline, minute, lang);
+              const auto summary = usp_outage_ahead::home(view, minute, lang);
               usp_lcd_navigation::label_text(
                   id(dashboard_outage_summary_label), summary.c_str());
               lv_obj_t *segments[8] = {
@@ -17845,7 +18229,7 @@ script:
               const auto updated = usp_power_atomic_text457::updated(view, lang);
               const auto now = id(panel_time).now();
               const int minute = now.is_valid() ? now.hour * 60 + now.minute : -1;
-              const auto next = usp_outage_next460::power(view, minute, lang);
+              const auto next = usp_outage_ahead::power(view, minute, lang);
               usp_lcd_navigation::label_text(
                   id(power_outage_group_label), group.c_str());
               usp_lcd_navigation::label_text(id(i18n_043), state.c_str());
@@ -18644,10 +19028,32 @@ script:
           const auto now = id(panel_time).now();
           if (!id(clock_sntp_synced) || !now.is_valid()) return;
           auto &history = usp_power_fact::recorder();
+          const uint32_t today = usp_power_fact::date_key(now.year, now.month, now.day_of_month);
+          const int minute = now.hour * 60 + now.minute;
+          bool changed = history.roll(today);
+          // The meter goes off together with the mains; back again, it tells
+          // when it was switched on, and the silence before that was a cut.
+          const uint32_t clock = static_cast<uint32_t>(now.timestamp);
+          const uint32_t midnight = clock - minute * 60 - now.second;
+          const int known_until = history.known_until();
+          const auto cut = usp_power_fact::cut_finder().observe(
+              state, clock, known_until == 0 ? 0 : midnight + known_until * 60,
+              shelly.started_by_power ? static_cast<uint32_t>(clock -
+                  (static_cast<int64_t>(millis_64()) - shelly.started_ms) / 1000) : 0);
+          if (cut.to != 0) {
+            ESP_LOGI("usp.power", "Power cut found, %u min", static_cast<unsigned>((cut.to - cut.from) / 60));
+            id(history_store).record_mains_cut(cut.from, cut.to);
+            if (cut.to >= midnight)
+              changed |= history.record_cut(today,
+                  cut.from <= midnight ? 0 : static_cast<int>((cut.from - midnight) / 60),
+                  static_cast<int>((cut.to - midnight) / 60));
+          }
+          // "No data" is not a power cut, so only a clear answer is written.
+          if (state != usp_mains_state::State::UNKNOWN)
+            id(history_store).record_mains(state == usp_mains_state::State::ON);
           // Saved only when a five-minute step changes, to spare the flash.
-          if (history.record(
-                  usp_power_fact::date_key(now.year, now.month, now.day_of_month),
-                  now.hour * 60 + now.minute, state)) {
+          changed |= history.record(today, minute, state);
+          if (changed) {
             const auto day = history.day();
             id(power_fact_preference).save(&day);
             id(refresh_power_fact).execute();
@@ -19828,6 +20234,7 @@ script:
               id: page_settings
           then:
             - script.execute: localize_page_settings
+            - script.execute: refresh_alert_palette_controls
       - if:
           condition:
             lvgl.page.is_showing:
@@ -20587,6 +20994,40 @@ sensor:
       return c.valid ? c.freq : NAN;
   # WEB_RUNTIME_END: integration-sensors
 
+# WEB_RUNTIME_BEGIN: automation-sensors
+# For automations in Home Assistant. "Unknown" is never reported as "off".
+# Without a place on the Web page on purpose: the page protocol has only ON and
+# OFF, so silence would look like "no alert" or "no power" there.
+binary_sensor:
+  - platform: template
+    id: region_alert_sensor
+    name: "Alert In My Region"
+    device_class: safety
+    lambda: |-
+      if (id(alert_live_state) != 1 || !id(selected_threat_valid) ||
+          !id(selected_threat_supported)) {
+        id(region_alert_sensor).invalidate_state();
+        return {};
+      }
+      return id(selected_threat_official) > 0;
+  - platform: template
+    id: mains_power_sensor
+    name: "Mains Power"
+    device_class: power
+    lambda: |-
+      const auto shelly = id(shelly_em_client).snapshot();
+      const auto &phase = shelly.channels[id(shelly_mains_channel) < 3 ? id(shelly_mains_channel) : 0];
+      const auto state = usp_mains_state::classify(
+          id(shelly_em_client).enabled() &&
+              shelly.reason == usp_shelly_status465::Reason::Ready,
+          phase.valid, phase.meter_error, phase.voltage);
+      if (state == usp_mains_state::State::UNKNOWN) {
+        id(mains_power_sensor).invalidate_state();
+        return {};
+      }
+      return state == usp_mains_state::State::ON;
+# WEB_RUNTIME_END: automation-sensors
+
 text_sensor:
   # Read-only retained diagnostic result; does not trigger sampling.
   - platform: template
@@ -20758,6 +21199,8 @@ text_sensor:
     lambda: |-
       auto *wifi = ::esphome::wifi::global_wifi_component;
       if (id(web_network_apply_in_progress)) return {"APPLYING"};
+      if (id(web_network_fallback) == 1) return {"NEW WIFI FAILED / OLD WIFI KEPT"};
+      if (id(web_network_fallback) == 2) return {"STATIC IP FAILED / DHCP USED"};
       if (id(web_network_apply_failed)) {
         return wifi != nullptr && wifi->is_connected()
             ? std::string("APPLY ERROR / CONNECTED")
@@ -21040,6 +21483,49 @@ text_sensor:
           return std::string("NONE");
       }
 
+  # WEB_RUNTIME_BEGIN: data-sources
+  # Answers "why is there no alert or schedule" at one glance.
+  - platform: template
+    id: web_data_sources
+    name: "Data Sources"
+    entity_category: diagnostic
+    update_interval: 30s
+    web_server:
+      sorting_group_id: web_group_status
+      sorting_weight: 1
+    lambda: |-
+      namespace report = usp_source_report;
+      const uint8_t lang = id(ui_language) < 3 ? id(ui_language) : 0;
+      static constexpr const char *const NAMES[5][3] = {
+          {"Тривоги NEPTUN", "Тревоги NEPTUN", "Alerts NEPTUN"},
+          {"Погода Open-Meteo", "Погода Open-Meteo", "Weather Open-Meteo"},
+          {"Графік Yasno", "График Yasno", "Schedule Yasno"},
+          {"Пальне Мінфін", "Топливо Минфин", "Fuel Minfin"},
+          {"Shelly", "Shelly", "Shelly"}};
+      std::string text;
+      const uint32_t alert_ms = id(alert_live_last_update_ms);
+      report::add(&text, NAMES[0][lang], report::classify(
+          true, id(neptun_client).alerts_valid(), id(neptun_client).alerts_stale(),
+          id(neptun_client).alerts_last_fetch_ok()),
+          alert_ms == 0 ? "" : report::age((millis() - alert_ms) / 1000U, lang), lang);
+      report::add(&text, NAMES[1][lang], report::classify(
+          true, id(weather_client).weather_valid(), id(weather_client).weather_stale(),
+          id(weather_client).last_fetch_ok()), id(weather_client).updated_time(), lang);
+      report::add(&text, NAMES[2][lang], report::classify(
+          id(outage_client).configured(), id(outage_client).schedule_valid(),
+          id(outage_client).schedule_stale(), id(outage_client).last_fetch_ok()),
+          id(outage_client).provider_updated(), lang);
+      const auto fuel = id(fuel_client).snapshot();
+      report::add(&text, NAMES[3][lang], report::classify(
+          fuel.supported, fuel.valid, false, fuel.fetch_ok),
+          report::age((millis() - fuel.received_ms) / 1000U, lang), lang);
+      const bool shelly = id(shelly_em_client).snapshot().reason ==
+          usp_shelly_status465::Reason::Ready;
+      report::add(&text, NAMES[4][lang], report::classify(
+          id(shelly_em_client).enabled(), shelly, false, shelly), "", lang);
+      return text;
+  # WEB_RUNTIME_END: data-sources
+
   - platform: template
     id: alert_live_state_text
     name: Alert Live State
@@ -21078,6 +21564,20 @@ text_sensor:
       return id(alert_live_revision);
 
 button:
+  # WEB_RUNTIME_BEGIN: own-alert-test
+  - platform: template
+    id: web_own_alert_test
+    name: "Test Alert Window"
+    entity_category: config
+    web_server:
+      sorting_group_id: web_group_settings
+      sorting_weight: 37
+    on_press:
+      - script.execute:
+          id: own_alert_show
+          kind: 2
+          test: true
+  # WEB_RUNTIME_END: own-alert-test
   # WEB_RUNTIME_BEGIN: alarm-dismiss
   - platform: template
     id: web_alarm_dismiss
@@ -21093,6 +21593,17 @@ button:
       - lambda: id(personal_alarms).dismiss();
       - script.execute: refresh_alarm_state
   # WEB_RUNTIME_END: alarm-dismiss
+  # WEB_RUNTIME_BEGIN: alarm-snooze
+  - platform: template
+    id: web_alarm_snooze
+    name: "Snooze Alarm"
+    entity_category: config
+    web_server:
+      sorting_group_id: web_group_hardware
+      sorting_weight: 81
+    on_press:
+      - lambda: id(personal_alarms).snooze();
+  # WEB_RUNTIME_END: alarm-snooze
   # WEB_RUNTIME_BEGIN: setup-buttons
   - platform: template
     id: web_setup_finish_button
@@ -21169,6 +21680,12 @@ button:
           auto port = id(web_starlink_port).make_call();
           port.set_value(9200.0f);
           port.perform();
+          id(web_shelly_enabled).turn_off();
+          id(web_shelly_host).make_call().set_value("192.0.2.176").perform();
+          id(web_shelly_port).make_call().set_value(80).perform();
+          id(web_shelly_password).clear_value();
+          id(web_shelly_mains_channel).make_call().set_option("L1").perform();
+          id(web_shelly_phases).make_call().set_option("3").perform();
           ESP_LOGI("usp.web", "Local integration settings reset");
 
   - platform: factory_reset

@@ -100,6 +100,7 @@ class OutageClient : public Component {
   /** Single owner-consistent Power group, quality and timeline readback. */
   struct PowerViewFrame {
     TodaySlotFrame timeline{};
+    TodaySlotFrame tomorrow{};
     uint8_t group{0};
     uint8_t subgroup{1};
     bool configured{false};

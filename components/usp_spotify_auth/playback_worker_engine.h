@@ -3,6 +3,7 @@
 #include "playback_model.h"
 #include "token_worker_engine.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -17,6 +18,16 @@ constexpr uint32_t RETRY_MS = 30000;
 constexpr uint32_t NO_TRANSPORT_RETRY_MS = 500;
 constexpr uint32_t RATE_LIMIT_FALLBACK_MS = 60000;
 constexpr size_t BODY_BYTES = 32768;
+
+/** Ask right after the end of the track, not up to five seconds later. */
+inline uint32_t poll_delay(const usp_spotify_playback::PlaybackSnapshot &state) {
+  if (!state.is_playing) return PAUSED_POLL_MS;
+  if (!state.has_item || state.duration_ms == 0) return PLAYING_POLL_MS;
+  const uint32_t left = state.duration_ms > state.progress_ms
+      ? state.duration_ms - state.progress_ms : 0U;
+  // Spotify needs a moment to switch; one second is the shortest pause.
+  return std::clamp<uint32_t>(left + 700U, 1000U, PLAYING_POLL_MS);
+}
 
 /** Bounded read-only state copied out of the Spotify worker. */
 struct PlaybackState {
@@ -165,9 +176,7 @@ class Worker {
       if (result.complete && result.size <= BODY_BYTES && result.size > 0 &&
           parser.parse(body_.data(), result.size, &state.snapshot)) {
         bridge.publish(generation_, state);
-        this->schedule_(now, state.snapshot.is_playing
-                                 ? PLAYING_POLL_MS
-                                 : PAUSED_POLL_MS);
+        this->schedule_(now, poll_delay(state.snapshot));
       } else {
         this->publish_kind_(bridge, ResponseKind::RETRY, now);
         this->schedule_(now, RETRY_MS);

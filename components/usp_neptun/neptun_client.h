@@ -80,6 +80,7 @@ class NeptunClient : public Component {
     uint16_t alert_unknown_regions{0};
     uint16_t alert_unknown_levels{0};
     std::array<uint8_t, REGION_ALERT_COUNT> alert_levels{};
+    uint32_t alert_whole_regions{0};  // One bit per region.
     // Preserve the existing polling cadence independently of visible counts.
     uint16_t threat_entries{0};
     uint16_t total{0};
@@ -127,6 +128,9 @@ class NeptunClient : public Component {
   static constexpr uint32_t MIN_RETRY_MS = 15000;
   static constexpr uint32_t MAX_RETRY_MS = 120000;
   static constexpr uint32_t GATE_BUSY_RETRY_MS = 2000;
+  // Longer than any single download may stall, so alerts go right after it
+  // instead of losing their turn. Big downloads stop when alerts wait.
+  static constexpr uint32_t GATE_WAIT_MS = 12000;
 
   mutable std::mutex state_mutex_;
   Snapshot snapshot_{};

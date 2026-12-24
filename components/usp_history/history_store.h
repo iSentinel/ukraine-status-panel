@@ -56,6 +56,10 @@ class HistoryStore : public Component {
   Trigger<> *get_update_trigger() { return &this->update_trigger_; }
 
   bool record_energy(uint16_t region, uint8_t status);
+  /** Power at home by the meter; written only when it changes. */
+  bool record_mains(bool on);
+  /** A power cut noticed only after it ended, with its real times. */
+  bool record_mains_cut(uint32_t from, uint32_t to);
   bool record_threat(uint16_t region, uint8_t state, uint16_t flags);
   /** Zero subgroup marks a legacy record whose subgroup was never stored. */
   bool record_schedule(uint8_t group, int today_minutes, int tomorrow_minutes,
@@ -89,7 +93,7 @@ class HistoryStore : public Component {
 
  protected:
   bool record_(EventType type, uint16_t region, int value, int aux,
-               uint8_t flags);
+               uint8_t flags, uint32_t epoch = 0);
   bool is_duplicate_(const HistoryEvent &event) const;
   const HistoryEvent *event_at_(size_t newest_index) const;
   const HistoryEvent *latest_() const;

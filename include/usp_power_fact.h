@@ -2,7 +2,12 @@
 // Remembers what the mains really did today, in five-minute steps, for the
 // "plan / actual" comparison on the Power page. Steps without a Shelly
 // reading stay "no data"; nothing is guessed.
+//
+// The meter is fed from the mains, so in a power cut it goes silent instead
+// of reporting zero volts. When it is back it says when it was switched on;
+// CutFinder then turns the silence before that moment into a power cut.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -76,6 +81,21 @@ class Recorder {
     return true;
   }
 
+  /** Mark a finished power cut; both minutes belong to this date. */
+  bool record_cut(uint32_t date, int from_minute, int to_minute) {
+    bool changed = false;
+    for (int slot = from_minute / SLOT_MINUTES; slot <= to_minute / SLOT_MINUTES; ++slot)
+      changed |= this->record(date, slot * SLOT_MINUTES, State::OFF);
+    return changed;
+  }
+
+  /** Minute when the last step with a reading ends, 0 when there is none. */
+  int known_until() const {
+    for (int slot = SLOTS - 1; slot >= 0; --slot)
+      if (this->at(slot) != State::UNKNOWN) return (slot + 1) * SLOT_MINUTES;
+    return 0;
+  }
+
   /** Minutes of each kind from midnight up to now. */
   Totals totals(int minute_now) const {
     Totals result;
@@ -92,6 +112,42 @@ class Recorder {
  private:
   Day day_{};
 };
+
+/** A power cut in seconds of the ordinary clock; empty when to is 0. */
+struct Cut {
+  uint32_t from{0};
+  uint32_t to{0};
+};
+
+/** Finds the power cut that switched the meter itself off. */
+class CutFinder {
+ public:
+  /**
+   * now         - time of this reading.
+   * known_until - end of the last reading saved before the panel restarted
+   *               (0 = none); used only until the first reading with power.
+   * powered_at  - when power switched the meter on, 0 = other or unknown.
+   * Without an earlier reading the start of the cut is unknown, so nothing
+   * is reported.
+   */
+  Cut observe(State state, uint32_t now, uint32_t known_until, uint32_t powered_at) {
+    if (this->last_on_ == 0) this->last_on_ = std::min(known_until, now);
+    if (state != State::ON) return {};
+    Cut cut;
+    if (this->last_on_ != 0 && powered_at > this->last_on_ && powered_at <= now)
+      cut = {this->last_on_, powered_at};
+    this->last_on_ = now;
+    return cut;
+  }
+
+ private:
+  uint32_t last_on_{0};
+};
+
+inline CutFinder &cut_finder() {
+  static CutFinder instance;
+  return instance;
+}
 
 inline Recorder &recorder() {
   static Recorder instance;

@@ -12,6 +12,11 @@ namespace usp_alarm_schedule {
 constexpr size_t SLOT_COUNT = 3;
 constexpr uint32_t STORE_MAGIC = 0x55414C4D;
 constexpr uint16_t STORE_VERSION = 1;
+/** An alarm missed by at most this many minutes still rings. */
+constexpr unsigned CATCH_UP_MINUTES = 10;
+constexpr unsigned SNOOZE_MINUTES = 10;
+/** The sound stops by itself after this time; the window stays open. */
+constexpr unsigned RING_MINUTES = 10;
 
 /** One civil-time schedule; Sunday is bit zero, matching ESPHome weekday. */
 struct Record {
@@ -100,7 +105,7 @@ inline bool valid(const Record &record) {
 }
 
 /** Detect only the one-hour civil jump used by spring DST.
- * UTC continuity is checked separately by poll(), so boot/SNTP jumps never catch up.
+ * UTC continuity is checked separately by look_back().
  */
 inline bool spring_forward_gap(const usp_clock::Calendar &previous,
                                const usp_clock::Calendar &current) {
@@ -113,6 +118,22 @@ inline bool spring_forward_gap(const usp_clock::Calendar &previous,
   return now == before + 61U;
 }
 
+/** How many local minutes to check, counting back from the current one.
+ * Normally only the current minute. After a restart, a stall or a clock
+ * correction the last CATCH_UP_MINUTES are checked too, so a short power cut
+ * at 07:00 does not lose the 07:00 alarm. The spring clock change adds its
+ * skipped hour. Zero means the clock did not move forward.
+ */
+inline unsigned look_back(bool armed, int64_t delta,
+                          const usp_clock::Calendar &previous,
+                          const usp_clock::Calendar &current) {
+  if (!armed || delta > CATCH_UP_MINUTES) return CATCH_UP_MINUTES;
+  if (delta < 1) return 0;
+  const unsigned window = static_cast<unsigned>(delta);
+  return delta == 1 && spring_forward_gap(previous, current) ? window + 60U
+                                                             : window;
+}
+
 /** No heap allocation, network work, sound output or flash writes in this core. */
 class Schedule {
  public:
@@ -122,7 +143,21 @@ class Schedule {
   }
   uint8_t active() const { return active_; }
   uint16_t active_minute(size_t index) const { return active_minutes_[index]; }
-  void dismiss() { active_ = 0; }
+  void dismiss() { active_ = 0; snoozed_ = 0; }
+  uint8_t snoozed() const { return snoozed_; }
+
+  /** Close the window now and ring again later. Lost after a restart. */
+  void snooze() {
+    if (!active_) return;
+    snoozed_ |= active_;
+    active_ = 0;
+    snooze_until_ = last_utc_minute_ + SNOOZE_MINUTES;
+  }
+
+  /** The window may stay open for hours, the sound may not. */
+  bool ringing() const {
+    return active_ && last_utc_minute_ - rang_at_ < RING_MINUTES;
+  }
 
   /** Corrupt or unsupported storage leaves all default schedules disabled. */
   bool restore(const Store &value) {
@@ -132,7 +167,7 @@ class Schedule {
       if (!valid(record)) return false;
     store_ = value;
     armed_ = false;
-    active_ = 0;
+    dismiss();
     return true;
   }
 
@@ -143,11 +178,14 @@ class Schedule {
                       store_.slots[index].fired_day};
     if (!valid(next)) return false;
     store_.slots[index] = next;
-    if (!enabled) active_ &= static_cast<uint8_t>(~(1U << index));
+    if (!enabled) {
+      active_ &= static_cast<uint8_t>(~(1U << index));
+      snoozed_ &= static_cast<uint8_t>(~(1U << index));
+    }
     return true;
   }
 
-  /** Skip boot, regained trust and UTC jumps; catch only a one-hour DST gap. */
+  /** Return the alarms that start ringing now; each rings once a day. */
   uint8_t poll(const Clock &clock) {
     if (!usp_clock::valid(clock.local) || clock.epoch < 1546300800U) {
       armed_ = false;
@@ -158,14 +196,13 @@ class Schedule {
     const auto previous_local = last_local_;
     last_utc_minute_ = utc_minute;
     last_local_ = clock.local;
-    if (!armed_) { armed_ = true; return 0; }
-    if (delta != 1) return 0;
+    const unsigned window =
+        look_back(armed_, delta, previous_local, clock.local);
+    armed_ = true;
+    if (window == 0) return 0;
     const unsigned current_minute =
         clock.local.hour * 60U + clock.local.minute;
-    const unsigned previous_minute =
-        previous_local.hour * 60U + previous_local.minute;
-    const bool spring_gap = spring_forward_gap(previous_local, clock.local);
-    uint8_t due = 0;
+    uint8_t due = take_snoozed_();
     const uint32_t day = day_key(clock.local);
     for (size_t index = 0; index < SLOT_COUNT; ++index) {
       auto &record = store_.slots[index];
@@ -173,11 +210,10 @@ class Schedule {
           firing_guard_active(record.fired_day, clock.local);
       const bool weekday_due =
           record.weekdays & (1U << (clock.local.weekday - 1));
-      const bool minute_due = record.minute == current_minute;
-      const bool skipped_due = spring_gap && record.minute > previous_minute &&
-                               record.minute < current_minute;
-      if (!record.enabled || already_fired || !weekday_due ||
-          (!minute_due && !skipped_due)) {
+      // Only within one day: 23:58 is not repeated after midnight.
+      const bool minute_due = record.minute <= current_minute &&
+                              current_minute - record.minute < window;
+      if (!record.enabled || already_fired || !weekday_due || !minute_due) {
         continue;
       }
       record.fired_day = day;
@@ -185,15 +221,27 @@ class Schedule {
       due |= 1U << index;
     }
     active_ |= due;
+    if (due) rang_at_ = last_utc_minute_;
     return due;
   }
 
  private:
+  /** Give back the snoozed alarms once their time has come. */
+  uint8_t take_snoozed_() {
+    if (!snoozed_ || last_utc_minute_ < snooze_until_) return 0;
+    const uint8_t due = snoozed_;
+    snoozed_ = 0;
+    return due;
+  }
+
   Store store_{};
   uint32_t last_utc_minute_{};
   usp_clock::Calendar last_local_{};
   bool armed_{false};
   uint8_t active_{};
+  uint8_t snoozed_{};
+  uint32_t snooze_until_{};
+  uint32_t rang_at_{};
   std::array<uint16_t, SLOT_COUNT> active_minutes_{};
 };
 

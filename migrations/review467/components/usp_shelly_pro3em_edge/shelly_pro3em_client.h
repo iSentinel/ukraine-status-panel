@@ -72,6 +72,10 @@ class ShellyPro3EmClient : public Component {
     uint32_t errors{0};
     uint32_t sequence{0};
     uint64_t last_success_ms{usp_shelly_status465::never};
+    // The meter started because power came back, and when that was on the
+    // panel's own clock (negative: before the panel itself started).
+    bool started_by_power{false};
+    int64_t started_ms{0};
     usp_shelly_status465::Reason reason{usp_shelly_status465::Reason::Waiting};
   };
 
@@ -92,6 +96,7 @@ class ShellyPro3EmClient : public Component {
   static void worker_entry(void *argument);
   void worker_loop();
   void perform_refresh_(bool scheduled);
+  void read_start_(const Request &request, Snapshot *next);
   bool fetch_rpc_(const Request &request, const char *method,
                   std::string *body, int *code,
                   uint32_t *duration_ms, bool *auth_required);

@@ -70,6 +70,37 @@ static void fact() {
   CHECK(after.totals(1440).unknown == 1440);
 }
 
+/** The meter goes off with the mains and tells later when it was back. */
+static void power_cut() {
+  usp_power_fact::CutFinder finder;
+  CHECK(finder.observe(State::ON, 1000, 0, 500).to == 0);  // Start unknown.
+  CHECK(finder.observe(State::ON, 1010, 0, 500).to == 0);
+  CHECK(finder.observe(State::UNKNOWN, 1020, 0, 0).to == 0);
+  auto cut = finder.observe(State::ON, 5000, 0, 4900);
+  CHECK(cut.from == 1010 && cut.to == 4900);
+  CHECK(finder.observe(State::ON, 5010, 0, 4900).to == 0);  // Told once.
+  finder.observe(State::UNKNOWN, 5020, 0, 0);
+  CHECK(finder.observe(State::ON, 9000, 0, 0).to == 0);  // Only Wi-Fi was lost.
+  // The panel lost power too: the saved day tells when it was last known.
+  usp_power_fact::CutFinder restarted;
+  CHECK(restarted.observe(State::UNKNOWN, 5000, 3000, 0).to == 0);
+  cut = restarted.observe(State::ON, 5010, 3000, 4900);
+  CHECK(cut.from == 3000 && cut.to == 4900);
+  // The panel restarted alone, inside the five minutes already saved.
+  usp_power_fact::CutFinder alone;
+  CHECK(alone.observe(State::ON, 5100, 5200, 4900).to == 0);
+
+  usp_power_fact::Recorder day;
+  const uint32_t today = usp_power_fact::date_key(2026, 12, 24);
+  CHECK(day.known_until() == 0);
+  day.record(today, 61, State::ON);
+  CHECK(day.known_until() == 65);
+  CHECK(day.record_cut(today, 64, 121) && !day.record_cut(today, 64, 121));
+  CHECK(day.at(11) == State::UNKNOWN && day.at(12) == State::OFF);
+  CHECK(day.at(24) == State::OFF && day.at(25) == State::UNKNOWN);
+  CHECK(day.known_until() == 125);
+}
+
 static void phases() {
   CHECK(usp_power_phases::row(0, Phase{true, 231.4f, 1.25f, 250, 50}, "") ==
         "L1 · 231 V · 1.25 A · 250 W · 50.0 Hz");
@@ -167,6 +198,7 @@ static void ai_cards() {
 int main() {
   mains();
   fact();
+  power_cut();
   phases();
   legend();
   svitlobot();

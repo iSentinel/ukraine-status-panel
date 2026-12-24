@@ -19,6 +19,16 @@ inline uint8_t sanitize_mode(uint8_t mode) {
       ? mode : static_cast<uint8_t>(STANDARD);
 }
 
+/** Name on the palette button; languages: 0 Ukrainian, 1 Russian, 2 English. */
+inline const char *mode_name(uint8_t mode, uint8_t language) {
+  static constexpr const char *const NAMES[4][3] = {
+      {"Звичайна", "Обычная", "Standard"},
+      {"Для дальтоніків", "Для дальтоников", "Color-blind"},
+      {"Монохромна", "Монохромная", "Monochrome"},
+      {"Спокійна", "Спокойная", "Calm"}};
+  return NAMES[sanitize_mode(mode)][language < 3 ? language : 0];
+}
+
 inline uint32_t color_hex(uint32_t standard, uint8_t mode) {
   mode = sanitize_mode(mode);
   if (mode == STANDARD) return standard;

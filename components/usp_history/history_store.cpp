@@ -13,6 +13,9 @@ namespace esphome::usp_history {
 static const char *const TAG = "usp.history";
 static constexpr uint32_t HISTORY_MAGIC = 0x48505355;
 static constexpr uint16_t HISTORY_VERSION = 1;
+// ENERGY values for the power at home; 3, 4, 9 and 10 describe the grid.
+static constexpr uint8_t MAINS_ON = 1;
+static constexpr uint8_t MAINS_OFF = 2;
 
 namespace {
 
@@ -79,6 +82,15 @@ bool HistoryStore::record_energy(uint16_t region, uint8_t status) {
   return this->record_(EventType::ENERGY, region, status, 0, 0);
 }
 
+bool HistoryStore::record_mains(bool on) {
+  return this->record_energy(0, on ? MAINS_ON : MAINS_OFF);
+}
+
+bool HistoryStore::record_mains_cut(uint32_t from, uint32_t to) {
+  const bool off = this->record_(EventType::ENERGY, 0, MAINS_OFF, 0, 0, from);
+  return this->record_(EventType::ENERGY, 0, MAINS_ON, 0, 0, to) || off;
+}
+
 bool HistoryStore::record_threat(
     uint16_t region, uint8_t state, uint16_t flags) {
   return this->record_(EventType::THREAT, region, state,
@@ -137,9 +149,9 @@ void HistoryStore::qa_mark_dirty_for_shutdown_probe() {
 
 
 bool HistoryStore::record_(EventType type, uint16_t region, int value,
-                           int aux, uint8_t flags) {
+                           int aux, uint8_t flags, uint32_t epoch) {
   HistoryEvent event{};
-  event.epoch = this->now_epoch_();
+  event.epoch = epoch != 0 ? epoch : this->now_epoch_();
   if (event.epoch == 0) return false;
   event.region = region;
   event.value = clamp_int16(value);
@@ -329,6 +341,8 @@ std::string HistoryStore::time_prefix_(uint32_t epoch) {
 
 std::string HistoryStore::energy_text_(int value, uint8_t language) {
   if (language == 0) {
+    if (value == MAINS_ON) return "Світло є";
+    if (value == MAINS_OFF) return "Світла немає";
     if (value == 3) return "Мережа: достатньо";
     if (value == 4) return "Мережа: дефіцит";
     if (value == 9) return "Мережа: відключення";
@@ -336,12 +350,16 @@ std::string HistoryStore::energy_text_(int value, uint8_t language) {
     return "Мережа: невідомо";
   }
   if (language == 1) {
+    if (value == MAINS_ON) return "Свет есть";
+    if (value == MAINS_OFF) return "Света нет";
     if (value == 3) return "Сеть: достаточно";
     if (value == 4) return "Сеть: дефицит";
     if (value == 9) return "Сеть: отключение";
     if (value == 10) return "Сеть: сильный дефицит";
     return "Сеть: неизвестно";
   }
+  if (value == MAINS_ON) return "Power is on";
+  if (value == MAINS_OFF) return "Power is off";
   if (value == 3) return "Grid: sufficient";
   if (value == 4) return "Grid: deficit";
   if (value == 9) return "Grid: outage";

@@ -46,7 +46,7 @@ for(const [k,u,r,e] of [
   ["on","Увімкнено","Включено","On"],
   ["off","Вимкнено","Выключено","Off"],
   ["tabs",{setup:"Старт", overview:"Огляд", location:"Локація", hardware:"Обладнання", svitlo:"Світло", network:"Мережа", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Обслуговування"},{setup:"Старт", overview:"Обзор", location:"Локация", hardware:"Оборудование", svitlo:"Свет", network:"Сеть", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Обслуживание"},{setup:"Setup", overview:"Overview", location:"Location", hardware:"Hardware", svitlo:"Power", network:"Network", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Maintenance"}],
-  ["groups",{Setup:"Перший запуск", Hardware:"Обладнання без пайки", Location:"Локація та погода", "Panel settings":"Налаштування", "Status & diagnostics":"Статус і діагностика", SvitloBot:"Світло / SvitloBot", Network:"Wi-Fi та мережа", Shelly:"Shelly Pro EM-50", Starlink:"Starlink", Maintenance:"Обслуговування"},{Setup:"Первый запуск", Hardware:"Оборудование без пайки", Location:"Локация и погода", "Panel settings":"Настройки", "Status & diagnostics":"Статус и диагностика", SvitloBot:"Свет / SvitloBot", Network:"Wi-Fi и сеть", Shelly:"Shelly Pro EM-50", Starlink:"Starlink", Maintenance:"Обслуживание"},{Setup:"First run", Hardware:"Solderless hardware", Location:"Location & weather", "Panel settings":"Panel settings", "Status & diagnostics":"Status & diagnostics", SvitloBot:"Power / SvitloBot", Network:"Wi-Fi & network", Shelly:"Shelly Pro EM-50", Starlink:"Starlink", Maintenance:"Maintenance"}],
+  ["groups",{Setup:"Перший запуск", Hardware:"Обладнання без пайки", Location:"Локація та погода", "Panel settings":"Налаштування", "Status & diagnostics":"Статус і діагностика", SvitloBot:"Світло / SvitloBot", Network:"Wi-Fi та мережа", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Обслуговування"},{Setup:"Первый запуск", Hardware:"Оборудование без пайки", Location:"Локация и погода", "Panel settings":"Настройки", "Status & diagnostics":"Статус и диагностика", SvitloBot:"Свет / SvitloBot", Network:"Wi-Fi и сеть", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Обслуживание"},{Setup:"First run", Hardware:"Solderless hardware", Location:"Location & weather", "Panel settings":"Panel settings", "Status & diagnostics":"Status & diagnostics", SvitloBot:"Power / SvitloBot", Network:"Wi-Fi & network", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Maintenance"}],
   ["finderTitle","Група відключень за адресою (Київ)","Группа отключений по адресу (Киев)","Outage group by address (Kyiv)"],
   ["street","Вулиця","Улица","Street"],
   ["house","Будинок","Дом","House"],
@@ -111,6 +111,7 @@ for(const [k,u,r] of [
   ["Weekends","Сб–Нд","Сб–Вс"],
   ["Alarm Status","Стан будильників","Состояние будильников"],
   ["Dismiss Alarm","Закрити будильник","Закрыть будильник"],
+  ["Snooze Alarm","Відкласти будильник на 10 хв","Отложить будильник на 10 мин"],
   ["Panel Backlight","Яскравість","Яркость"],
   [UI_LANGUAGE_ENTITY,"Мова","Язык"],
   ["LCD Mode","Навігація LCD","Навигация LCD"],
@@ -123,6 +124,11 @@ for(const [k,u,r] of [
   ["Night Start Hour","Початок ночі (година)","Начало ночи (час)"],
   ["Night End Hour","Кінець ночі (година)","Конец ночи (час)"],
   ["Alert Palette","Палітра тривог","Палитра тревог"],
+  ["Alert Window","Вікно тривоги","Окно тревоги"],
+  ["Off","Вимкнено","Выключено"],
+  ["Red level only","Лише червоний рівень","Только красный уровень"],
+  ["Yellow and red levels","Жовтий і червоний рівні","Жёлтый и красный уровни"],
+  ["Test Alert Window","Перевірити вікно тривоги","Проверить окно тревоги"],
   ["Outage Group","Група відключень","Группа отключений"],
   [OUTAGE_GROUP_ENTITY,"Точна група YASNO","Точная группа YASNO"],
   ["New Web Password","Новий пароль Web UI","Новый пароль Web UI"],
@@ -139,6 +145,9 @@ for(const [k,u,r] of [
   ["Panel Loop Stack Headroom","Запас стеку loop","Запас стека loop"],
   ["Panel Battery Voltage","Напруга живлення","Напряжение питания"],
   ["Alert Map Source","Джерело карти тривог","Источник карты тревог"],
+  ["Data Sources","Джерела даних","Источники данных"],
+  ["ON","Так","Да"],
+  ["OFF","Ні","Нет"],
   ["Alert Live State","Стан тривог","Состояние тревог"],
   ["Alert Data Age","Вік даних тривог","Возраст данных тревог"],
   ["Alert Live Revision","Ревізія тривог","Ревизия тревог"],
@@ -206,18 +215,23 @@ for(const [k,u,r] of [
   ["Shelly Endpoint","Endpoint Shelly","Endpoint Shelly"],
   ["Shelly HTTP Status","HTTP статус Shelly","HTTP статус Shelly"],
   ["Shelly Refresh Now","Оновити Shelly зараз","Обновить Shelly сейчас"],
-  ["Shelly CH0 Voltage","Shelly CH0 напруга","Shelly CH0 напряжение"],
-  ["Shelly CH0 Current","Shelly CH0 струм","Shelly CH0 ток"],
-  ["Shelly CH0 Active Power","Shelly CH0 активна потужність","Shelly CH0 активная мощность"],
-  ["Shelly CH0 Apparent Power","Shelly CH0 повна потужність","Shelly CH0 полная мощность"],
-  ["Shelly CH0 Power Factor","Shelly CH0 коефіцієнт потужності","Shelly CH0 коэффициент мощности"],
-  ["Shelly CH0 Frequency","Shelly CH0 частота","Shelly CH0 частота"],
-  ["Shelly CH1 Voltage","Shelly CH1 напруга","Shelly CH1 напряжение"],
-  ["Shelly CH1 Current","Shelly CH1 струм","Shelly CH1 ток"],
-  ["Shelly CH1 Active Power","Shelly CH1 активна потужність","Shelly CH1 активная мощность"],
-  ["Shelly CH1 Apparent Power","Shelly CH1 повна потужність","Shelly CH1 полная мощность"],
-  ["Shelly CH1 Power Factor","Shelly CH1 коефіцієнт потужності","Shelly CH1 коэффициент мощности"],
-  ["Shelly CH1 Frequency","Shelly CH1 частота","Shelly CH1 частота"]
+  ["Voltage","напруга","напряжение"],
+  ["Current","струм","ток"],
+  ["Active Power","активна потужність","активная мощность"],
+  ["Apparent Power","повна потужність","полная мощность"],
+  ["Power Factor","коефіцієнт потужності","коэффициент мощности"],
+  ["Frequency","частота","частота"],
+  ["Alarm Sound Enabled","Звук будильника","Звук будильника"],
+  ["Battery Installed","Акумулятор встановлено","Аккумулятор установлен"],
+  ["Panel Battery Level","Заряд акумулятора","Заряд аккумулятора"],
+  ["Panel Battery Status","Стан акумулятора","Состояние аккумулятора"],
+  ["DeepSeek API Key","Ключ DeepSeek","Ключ DeepSeek"],
+  ["OpenRouter API Key","Ключ OpenRouter","Ключ OpenRouter"],
+  ["OTA Device Verifier","Перевірка пристрою для оновлень","Проверка устройства для обновлений"],
+  ["OTA Trust Key","Ключ довіри оновлень","Ключ доверия обновлений"],
+  ["OTA Update Policy","Правило оновлень","Правило обновлений"],
+  ["NEW WIFI FAILED / OLD WIFI KEPT","Нова мережа не підключилась, повернуто стару","Новая сеть не подключилась, возвращена старая"],
+  ["STATIC IP FAILED / DHCP USED","Статична адреса не працює, взято автоматичну","Статический адрес не работает, взят автоматический"]
 ]){LABELS.uk[k]=u;LABELS.ru[k]=r;}
 
 function node(tag, cls, text) {
@@ -240,6 +254,8 @@ function label(locale, name) {
     const fields=locale==="ru"?["Будильник","Время","Включение","Повтор"]:["Будильник","Час","Увімкнення","Повтор"];
     return fields[0]+" "+alarm[1]+" · "+fields[["Time","Enabled","Repeat"].indexOf(alarm[2])+1];
   }
+  const phase=/^Shelly (L[123]) (.+)$/.exec(name);
+  if (phase) return "Shelly "+phase[1]+" · "+label(locale, phase[2]);
   return LABELS[locale]?.[name] || name;
 }
 function apiPath(entity, action, params = {}) {
@@ -255,7 +271,7 @@ function statusText(locale, value) {
   const securityKey={OPEN:"openAccess",FACTORY:"factoryCredentials",CUSTOM:"customCredentials",DEFAULT:"defaultPassword"}[upper];
   if (securityKey) return (STRINGS[locale] || STRINGS.en)[securityKey];
   const i=["LIVE","STALE","NO DATA","NOT DETECTED","ERROR"].indexOf(upper);
-  return i < 0 ? raw : STATUS_LOCAL[locale]?.[i] || raw;
+  return i < 0 ? label(locale, raw) : STATUS_LOCAL[locale]?.[i] || raw;
 }
 function badgeClass(value) {
   const v = String(value || "").toUpperCase();

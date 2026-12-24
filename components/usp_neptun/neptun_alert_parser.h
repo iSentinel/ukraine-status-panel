@@ -24,6 +24,9 @@ struct AlertScanResult {
   uint16_t unknown_regions{0};
   uint16_t unknown_levels{0};
   std::array<uint8_t, REGION_ALERT_COUNT> levels{};
+  // One bit per region: the alert covers the whole region, not only
+  // some of its districts.
+  uint32_t whole_regions{0};
 };
 
 class AlertScanner {
@@ -55,7 +58,7 @@ class AlertScanner {
   AlertScanResult result_{};
   AlertJsonGuard schema_{};
   bool root_closed_{false}, parse_error_{false}, in_alert_array_{false};
-  uint8_t expect_array_{0}, seen_arrays_{0};
+  uint8_t expect_array_{0}, seen_arrays_{0}, current_array_{0};
   uint16_t array_depth_{0}, alert_array_depth_{0};
   uint16_t object_depth_{0};
   bool in_string_{false};

@@ -56,8 +56,11 @@ def check_clients() -> None:
     need("HttpsPriority::BACKGROUND, 500" in CLIENTS["svitlobot"],
          "SvitloBot background timeout missing")
     neptun = CLIENTS["neptun"]
-    need(neptun.count("HttpsPriority::CRITICAL, 500") == 2,
-         "NEPTUN threats/alerts must both be CRITICAL 500ms")
+    need(neptun.count("HttpsPriority::CRITICAL, GATE_WAIT_MS") == 2,
+         "NEPTUN threats/alerts must both be CRITICAL and wait their turn")
+    fuel = (ROOT / "components/usp_fuel/fuel_client.cpp").read_text()
+    need("https_critical_waiters()" in fuel,
+         "The long fuel download must stop when alerts wait")
     need("GATE_BUSY_RETRY_MS = 2000" in (
         ROOT / "components/usp_neptun/neptun_client.h"
     ).read_text(), "NEPTUN gate-busy short retry constant missing")

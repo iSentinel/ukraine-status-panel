@@ -470,6 +470,17 @@ OutageClient::PowerViewFrame OutageClient::power_view_frame() const {
     view.timeline.slots[i] = {slot.start_min, slot.end_min,
                               static_cast<uint8_t>(slot.type)};
   }
+  view.tomorrow.valid = view.tomorrow_valid;
+  view.tomorrow.confirmed = view.tomorrow_valid && view.fetch_ok && !view.stale &&
+      (view.tomorrow_status == DayStatus::SCHEDULE_APPLIES ||
+       view.tomorrow_status == DayStatus::NO_OUTAGES);
+  if (!view.tomorrow_valid) return view;
+  view.tomorrow.count = std::min(this->snapshot_.tomorrow.count, MAX_DAY_SLOTS);
+  for (size_t i = 0; i < view.tomorrow.count; ++i) {
+    const auto &slot = this->snapshot_.tomorrow.slots[i];
+    view.tomorrow.slots[i] = {slot.start_min, slot.end_min,
+                              static_cast<uint8_t>(slot.type)};
+  }
   return view;
 }
 
@@ -739,8 +750,12 @@ bool OutageClient::parse_planned_(
   if (!this->parse_day_(root["today"].as<JsonObjectConst>(), &snapshot->today)) {
     return false;
   }
-  if (!this->parse_day_(root["tomorrow"].as<JsonObjectConst>(),
-                        &snapshot->tomorrow)) {
+  // Tomorrow may be missing until the provider publishes it. Today is still
+  // useful then; a damaged tomorrow means the whole answer is suspicious.
+  if (root["tomorrow"].isNull()) {
+    snapshot->tomorrow = DaySchedule{};
+  } else if (!this->parse_day_(root["tomorrow"].as<JsonObjectConst>(),
+                               &snapshot->tomorrow)) {
     return false;
   }
   snapshot->provider_updated = safe_text(root["updatedOn"]);

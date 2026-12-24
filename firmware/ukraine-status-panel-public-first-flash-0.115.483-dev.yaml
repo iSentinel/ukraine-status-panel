@@ -32,6 +32,7 @@ esphome:
     - include/usp_design_region_strip.h
     - include/usp_design_alert_list.h
     - include/usp_design_night.h
+    - include/usp_own_alert.h
     - include/usp_theme.h
     - include/usp_theme_paint.h
     - include/usp_theme_apply.h
@@ -94,6 +95,11 @@ esphome:
     - include/usp_ui_power_quality_palette457.h
     - include/usp_power_atomic_text457.h
     - include/usp_outage_next460.h
+    - include/usp_outage_ahead.h
+    - include/usp_network_trial.h
+    - include/usp_source_report.h
+    - include/usp_spotify_next.h
+    - include/usp_spotify_skip.h
     - include/usp_stripe_composer.h
     - include/usp_stripe_bandwidth_probe.h
     - include/usp_wifi_icon.h
@@ -366,6 +372,7 @@ interval:
           }
   - interval: 1s
     then:
+      - script.execute: own_alert_tick
       - script.execute: refresh_lcd_fullscreen_context
       - script.execute: refresh_alarm_save_buttons
       - script.execute: refresh_wifi_icon
@@ -1388,6 +1395,42 @@ globals:
     type: uint8_t
     restore_value: no
     initial_value: "0"
+
+  # Official alert level of the region: 0 none, 1 yellow, 2 red.
+  - id: selected_threat_official
+    type: uint8_t
+    restore_value: no
+    initial_value: "0"
+
+  # Threat type seen in the region while there is no official alert.
+  - id: selected_threat_sighted
+    type: uint8_t
+    restore_value: no
+    initial_value: "0"
+
+  # True when only some districts of the region have the alert.
+  - id: selected_threat_part
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # Which alerts open the alert window: 0 none, 1 red, 2 yellow and red.
+  - id: own_alert_mode
+    type: uint8_t
+    restore_value: yes
+    initial_value: "2"
+
+  # The alert window closes at this millis() value; 0 = it is closed.
+  - id: own_alert_hide_at_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+
+  # The screen was off before the window opened, so turn it off again.
+  - id: own_alert_woke_screen
+    type: bool
+    restore_value: no
+    initial_value: "false"
 
   - id: selected_threat_sequence
     type: uint32_t
@@ -3020,6 +3063,65 @@ lvgl:
                   text: "AI ліміти"
                   text_font: usp_i18n_20
 
+        # OWN_ALERT_BEGIN: window
+        # Alert or all-clear in the home region. It closes by itself.
+        - obj:
+            id: own_alert_window
+            x: 0
+            y: 0
+            width: 1024
+            height: 600
+            bg_color: 0x7F1D1D
+            bg_opa: 100%
+            pad_all: 0
+            border_width: 0
+            radius: 0
+            hidden: true
+            clickable: true
+            scrollable: false
+            on_click:
+              - script.execute: own_alert_close
+            widgets:
+              - label:
+                  id: own_alert_title
+                  x: 32
+                  y: 150
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_bold_36
+                  text_color: 0xFFFFFF
+              - label:
+                  id: own_alert_region
+                  x: 32
+                  y: 220
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_i18n_36
+                  text_color: 0xFFFFFF
+              - label:
+                  id: own_alert_details
+                  x: 32
+                  y: 290
+                  width: 960
+                  text: ""
+                  text_align: CENTER
+                  text_font: usp_i18n_28
+                  text_color: 0xFFFFFF
+              - button:
+                  id: own_alert_button
+                  x: 312
+                  y: 400
+                  width: 400
+                  height: 72
+                  radius: 12
+                  text: ""
+                  text_font: usp_i18n_28
+                  bg_color: 0x16263A
+                  on_click:
+                    - script.execute: own_alert_close
+        # OWN_ALERT_END: window
         - obj:
             id: alarm_notification
             x: 0
@@ -3063,10 +3165,21 @@ lvgl:
                   text_align: CENTER
                   text_font: usp_i18n_18
               - button:
-                  id: alarm_dismiss
-                  x: 312
+                  id: alarm_snooze
+                  x: 212
                   y: 415
-                  width: 400
+                  width: 290
+                  height: 56
+                  text: "10 more minutes"
+                  text_font: usp_i18n_24
+                  bg_color: 0x263D57
+                  on_click:
+                    - lambda: id(personal_alarms).snooze();
+              - button:
+                  id: alarm_dismiss
+                  x: 522
+                  y: 415
+                  width: 290
                   height: 56
                   text: "Dismiss"
                   text_font: usp_i18n_24
@@ -5953,7 +6066,7 @@ lvgl:
               width: 968
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # WEATHER / 7 DAYS
@@ -6567,7 +6680,7 @@ lvgl:
               width: 968
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # WEATHER / DETAILS
@@ -6741,7 +6854,7 @@ lvgl:
               height: 36
               text: "Open-Meteo · CC BY 4.0"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
           - label:
               id: weather_details_context
               x: 28
@@ -6750,7 +6863,7 @@ lvgl:
               height: 22
               text: "--"
               text_font: usp_i18n_18
-              text_color: 0x64748B
+              text_color: 0x90A4B8
 
       # ==================================================
       # MAP
@@ -8733,7 +8846,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x2563EB
                     text: "STD"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -8747,7 +8860,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "CVD"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -8761,7 +8874,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "MONO"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -8776,7 +8889,7 @@ lvgl:
                     radius: 9
                     bg_color: 0x263D57
                     text: "CALM"
-                    text_font: montserrat_18
+                    text_font: usp_i18n_18
                     on_click:
                       - script.execute:
                           id: set_alert_palette
@@ -9401,7 +9514,7 @@ lvgl:
                 - label:
                     x: 250
                     y: 102
-                    text: "24 MHz / DIRECT"
+                    text: "20 MHz / DIRECT"
                     text_font: montserrat_18
                     text_color: 0x4ADE80
 
@@ -10138,7 +10251,7 @@ lvgl:
                     text: "No history"
                     text_align: CENTER
                     text_font: usp_i18n_20
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 # Temperature chart pieces: one template.
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: temp, color: 0xF59E0B, index: 0}}
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: temp, color: 0xF59E0B, index: 1}}
@@ -10158,7 +10271,7 @@ lvgl:
                     y: 218
                     text: "-24 h"
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 - label:
                     id: room_temp_time_right
                     x: 360
@@ -10167,7 +10280,7 @@ lvgl:
                     text: "now"
                     text_align: RIGHT
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
 
           - obj:
               x: 516
@@ -10204,7 +10317,7 @@ lvgl:
                     text: "No history"
                     text_align: CENTER
                     text_font: usp_i18n_20
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 # Humidity chart pieces: one template.
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: humidity, color: 0x38BDF8, index: 0}}
                 - !include {file: widgets/room_chart_line.yaml, vars: {series: humidity, color: 0x38BDF8, index: 1}}
@@ -10224,7 +10337,7 @@ lvgl:
                     y: 218
                     text: "-24 h"
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                 - label:
                     id: room_humidity_time_right
                     x: 372
@@ -10233,7 +10346,7 @@ lvgl:
                     text: "now"
                     text_align: RIGHT
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
 
 
       - id: page_alarms
@@ -11122,7 +11235,8 @@ lvgl:
                     width: 120
                     height: 56
                     radius: 10
-                    bg_color: 0x1DB954
+                    # White on this green is hard to read (2.6:1).
+                    bg_color: 0x12783A
                     text: "Play"
                     text_font: usp_i18n_18
                 - button:
@@ -11185,12 +11299,12 @@ lvgl:
                 - label:
                     id: spotify_connection_hint
                     x: 24
-                    y: 382
+                    y: 376
                     width: 568
-                    height: 40
+                    height: 48
                     text: "Controls appear after you sign in to Spotify."
                     text_font: usp_i18n_18
-                    text_color: 0x64748B
+                    text_color: 0x90A4B8
                     long_mode: WRAP
 
       - id: page_ai_quota466
@@ -11819,8 +11933,10 @@ script:
           lv_label_set_text(id(alarm_notification_title), usp_alarm_ui::title(language));
           lv_label_set_text(id(alarm_notification_body), body.c_str());
           lv_label_set_text(id(alarm_notification_sound), id(alarm_sound_enabled) ?
+              !manager.ringing() ? usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::SOUND_ENDED) :
               usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::NOTIFY_SOUND_ON) :
               usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::NOTIFY_SOUND_OFF));
+          lv_label_set_text(lv_obj_get_child(id(alarm_snooze), 0), usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::SNOOZE));
           lv_label_set_text(lv_obj_get_child(id(alarm_dismiss), 0), usp_alarm_controls_text::label(language, usp_alarm_controls_text::Label::DISMISS));
 
   - id: schedule_room_current_refresh
@@ -12150,6 +12266,7 @@ script:
           position(id(clock_weather_source), full ? 210 : 160);
           position(id(clock_map_image), full ? 182 : 132);
           position(id(clock_map_quality), full ? 464 : 414);
+
 
 
 
@@ -12767,7 +12884,7 @@ script:
     then:
       - while:
           condition:
-            lambda: return id(personal_alarms).active() && id(alarm_sound_enabled);
+            lambda: return id(personal_alarms).ringing() && id(alarm_sound_enabled);
           then:
             - logger.log:
                 tag: usp.alarm
@@ -12776,6 +12893,121 @@ script:
                 id: panel_buzzer
                 rtttl: "alarm:d=16,o=6,b=120:c,8p,c"
             - delay: 6s
+      # The window now says that the sound has ended.
+      - script.execute: refresh_alarm_state
+
+  # OWN_ALERT_BEGIN: scripts
+  # Once per second: look for a change in the home region and close the
+  # window when its time is over. The rules live in usp_own_alert.h.
+  - id: own_alert_tick
+    mode: restart
+    then:
+      - lambda: |-
+          namespace own = usp_own_alert;
+          if (!id(lcd_navigation_ready)) return;
+          const auto level = own::level_from(
+              id(alert_live_state) == 1, id(selected_threat_valid),
+              id(selected_threat_supported), id(selected_threat_official));
+          const auto event = own::watcher().tick(
+              id(ui_selected_region_id), level, own::mode_from(id(own_alert_mode)));
+          if (event != own::Event::NONE) {
+            ESP_LOGI("usp.own_alert", "Alert window event=%u", static_cast<unsigned>(event));
+            id(own_alert_show).execute(static_cast<int>(event), false);
+            return;
+          }
+          const uint32_t until = id(own_alert_hide_at_ms);
+          if (until != 0 && static_cast<int32_t>(millis() - until) >= 0)
+            id(own_alert_timeout).execute();
+
+  # Draw the window, wake the screen and play the sound.
+  # kind: 1 yellow, 2 red, 3 all-clear. test: opened by the owner's button.
+  - id: own_alert_show
+    mode: restart
+    parameters:
+      kind: int
+      test: bool
+    then:
+      - lambda: |-
+          namespace own = usp_own_alert;
+          const auto event = static_cast<own::Event>(kind);
+          const uint8_t lang = id(ui_language);
+          const auto style = own::style(event);
+          const std::string details = test ? std::string(own::test_text(lang)) :
+              own::details(event, usp_alert_rows::kind(id(selected_threat_state), lang),
+                           id(selected_threat_part), lang);
+          lv_label_set_text(id(own_alert_title), own::title(event, lang));
+          lv_label_set_text(id(own_alert_region), usp_map_touch::region_name(
+              id(ui_selected_region_id), lang));
+          lv_label_set_text(id(own_alert_details), details.c_str());
+          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0), own::close_text(lang));
+          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(style.fill), LV_PART_MAIN);
+          usp_quick_shade::shade().close_now();
+          usp_lcd_navigation::hidden(id(own_alert_window), false);
+          auto &nav = usp_lcd_navigation::controller();
+          if (!nav.modal_open()) nav.set_modal_root(id(own_alert_window));
+          const uint32_t until = millis() + own::shown_ms(event);
+          id(own_alert_hide_at_ms) = until == 0 ? 1 : until;
+          // The dim night screen would hide the colour, so leave it for now.
+          id(night_wake_until_ms) = until;
+      - if:
+          condition:
+            lvgl.is_paused:
+          then:
+            - lambda: id(own_alert_woke_screen) = true;
+            - lvgl.resume:
+      - script.execute: refresh_night_mode
+      - if:
+          condition:
+            lambda: |-
+              // Never talk over the wake-up alarm; it is already sounding.
+              if (id(personal_alarms).active()) return false;
+              const auto now = id(panel_time).now();
+              const bool quiet = now.is_valid() && usp_design_night::in_window(
+                  now.hour * 60 + now.minute,
+                  usp_design_night::hour_or(id(night_start_hour), 23),
+                  usp_design_night::hour_or(id(night_end_hour), 7));
+              return test || usp_own_alert::audible(
+                  static_cast<usp_own_alert::Event>(kind), id(ui_sound_enabled), quiet);
+          then:
+            - rtttl.stop:
+                id: panel_buzzer
+            - rtttl.play:
+                id: panel_buzzer
+                rtttl: !lambda |-
+                  return std::string(usp_own_alert::melody(static_cast<usp_own_alert::Event>(kind)));
+
+  # The owner touched the window: close it and keep the screen on.
+  - id: own_alert_close
+    mode: restart
+    then:
+      - lambda: |-
+          id(own_alert_hide_at_ms) = 0;
+          id(own_alert_woke_screen) = false;
+          usp_lcd_navigation::hidden(id(own_alert_window), true);
+          auto &nav = usp_lcd_navigation::controller();
+          if (nav.modal_root() == id(own_alert_window)) nav.set_modal_root(nullptr);
+      - if:
+          condition:
+            lambda: return !id(personal_alarms).active();
+          then:
+            - rtttl.stop:
+                id: panel_buzzer
+
+  # Nobody touched the window: put the screen back as it was.
+  - id: own_alert_timeout
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return id(own_alert_woke_screen);
+          then:
+            - script.execute: own_alert_close
+            - lvgl.pause:
+                show_snow: false
+          else:
+            - script.execute: own_alert_close
+      - script.execute: refresh_night_mode
+  # OWN_ALERT_END: scripts
 
   - id: play_buzzer_test
     mode: restart
@@ -13006,6 +13238,12 @@ script:
           lv_obj_set_style_bg_color(
               id(palette_calm_button),
               usp_theme_paint::fill(mode == 3 ? active : idle), LV_PART_MAIN);
+          lv_obj_t *const buttons[] = {
+              id(palette_standard_button), id(palette_accessible_button),
+              id(palette_mono_button), id(palette_calm_button)};
+          for (uint8_t index = 0; index < 4; ++index)
+            usp_lcd_navigation::button_text(
+                buttons[index], usp_alert_palette::mode_name(index, id(ui_language)));
       - script.execute: refresh_selected_neptun_ui
 
   - id: refresh_alert_map_palette_ui
@@ -13464,11 +13702,16 @@ script:
               esphome::usp_neptun::region_alert_index);
           const bool changed = id(selected_threat_valid) != value.valid ||
               id(selected_threat_supported) != value.supported ||
-              id(selected_threat_state) != value.state || id(selected_threat_flags) != value.flags;
+              id(selected_threat_state) != value.state || id(selected_threat_flags) != value.flags ||
+              id(selected_threat_official) != value.official ||
+              id(selected_threat_sighted) != value.sighted || id(selected_threat_part) != value.part;
           id(selected_threat_valid) = value.valid;
           id(selected_threat_supported) = value.supported;
           id(selected_threat_state) = value.state;
           id(selected_threat_flags) = value.flags;
+          id(selected_threat_official) = value.official;
+          id(selected_threat_sighted) = value.sighted;
+          id(selected_threat_part) = value.part;
           id(selected_threat_sequence) = value.sequence;
           if (changed) {
             id(selected_threat_updates)++;
@@ -13586,7 +13829,8 @@ script:
           const int minute = now.is_valid() ? now.hour * 60 + now.minute : 0;
           const bool own_alert = usp_design_region_strip::level_of(
               id(selected_threat_valid), id(selected_threat_supported),
-              id(selected_threat_state)) == usp_design_region_strip::Level::ALERT;
+              id(selected_threat_state), id(selected_threat_official)) ==
+              usp_design_region_strip::Level::ALERT;
           const bool show = night::should_show(
               id(night_mode_enabled), now.is_valid(), minute,
               night::hour_or(id(night_start_hour), 23),
@@ -13635,12 +13879,19 @@ script:
           const uint32_t now_epoch =
               now.is_valid() ? static_cast<uint32_t>(now.timestamp) : 0U;
           const int state = id(selected_threat_state);
+          std::string note;
+          if (id(selected_threat_sighted) != 0) {
+            note = usp_own_alert::sighted_text(
+                usp_alert_rows::kind(id(selected_threat_sighted), lang), lang);
+          } else if (id(selected_threat_part)) {
+            note = usp_own_alert::part_text(lang);
+          }
           const auto view = usp_design_region_strip::present(
               usp_map_touch::region_name(id(ui_selected_region_id), lang),
               usp_alert_rows::kind(state, lang),
               id(selected_threat_valid), id(selected_threat_supported), state,
               id(history_store).threat_since(id(ui_selected_region_id)),
-              now_epoch, lang);
+              now_epoch, lang, id(selected_threat_official), note.c_str());
           auto *label = id(dashboard_region_strip);
           // Same text means same colours: skip the redraw.
           if (std::strcmp(lv_label_get_text(label), view.text.c_str()) == 0)
@@ -14728,7 +14979,7 @@ script:
                   id(dashboard_outage_status_label), status_text.c_str());
               const auto now = id(panel_time).now();
               const int minute = now.is_valid() ? now.hour * 60 + now.minute : -1;
-              const auto summary = usp_outage_next460::home(view.timeline, minute, lang);
+              const auto summary = usp_outage_ahead::home(view, minute, lang);
               usp_lcd_navigation::label_text(
                   id(dashboard_outage_summary_label), summary.c_str());
               lv_obj_t *segments[8] = {
@@ -15507,7 +15758,7 @@ script:
               const auto updated = usp_power_atomic_text457::updated(view, lang);
               const auto now = id(panel_time).now();
               const int minute = now.is_valid() ? now.hour * 60 + now.minute : -1;
-              const auto next = usp_outage_next460::power(view, minute, lang);
+              const auto next = usp_outage_ahead::power(view, minute, lang);
               usp_lcd_navigation::label_text(
                   id(power_outage_group_label), group.c_str());
               usp_lcd_navigation::label_text(id(i18n_043), state.c_str());
@@ -16305,10 +16556,32 @@ script:
           const auto now = id(panel_time).now();
           if (!id(clock_sntp_synced) || !now.is_valid()) return;
           auto &history = usp_power_fact::recorder();
+          const uint32_t today = usp_power_fact::date_key(now.year, now.month, now.day_of_month);
+          const int minute = now.hour * 60 + now.minute;
+          bool changed = history.roll(today);
+          // The meter goes off together with the mains; back again, it tells
+          // when it was switched on, and the silence before that was a cut.
+          const uint32_t clock = static_cast<uint32_t>(now.timestamp);
+          const uint32_t midnight = clock - minute * 60 - now.second;
+          const int known_until = history.known_until();
+          const auto cut = usp_power_fact::cut_finder().observe(
+              state, clock, known_until == 0 ? 0 : midnight + known_until * 60,
+              shelly.started_by_power ? static_cast<uint32_t>(clock -
+                  (static_cast<int64_t>(millis_64()) - shelly.started_ms) / 1000) : 0);
+          if (cut.to != 0) {
+            ESP_LOGI("usp.power", "Power cut found, %u min", static_cast<unsigned>((cut.to - cut.from) / 60));
+            id(history_store).record_mains_cut(cut.from, cut.to);
+            if (cut.to >= midnight)
+              changed |= history.record_cut(today,
+                  cut.from <= midnight ? 0 : static_cast<int>((cut.from - midnight) / 60),
+                  static_cast<int>((cut.to - midnight) / 60));
+          }
+          // "No data" is not a power cut, so only a clear answer is written.
+          if (state != usp_mains_state::State::UNKNOWN)
+            id(history_store).record_mains(state == usp_mains_state::State::ON);
           // Saved only when a five-minute step changes, to spare the flash.
-          if (history.record(
-                  usp_power_fact::date_key(now.year, now.month, now.day_of_month),
-                  now.hour * 60 + now.minute, state)) {
+          changed |= history.record(today, minute, state);
+          if (changed) {
             const auto day = history.day();
             id(power_fact_preference).save(&day);
             id(refresh_power_fact).execute();
@@ -17437,6 +17710,7 @@ script:
               id: page_settings
           then:
             - script.execute: localize_page_settings
+            - script.execute: refresh_alert_palette_controls
       - if:
           condition:
             lvgl.page.is_showing:
@@ -17810,6 +18084,7 @@ sensor:
           id(alert_live_rejected_frames));
 
 
+
 text_sensor:
   # Read-only retained diagnostic result; does not trigger sampling.
   - platform: template
@@ -17878,6 +18153,7 @@ text_sensor:
         default:
           return std::string("NONE");
       }
+
 
   - platform: template
     id: alert_live_state_text

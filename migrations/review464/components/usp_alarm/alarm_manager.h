@@ -22,6 +22,7 @@ class AlarmManager final : public PollingComponent {
   bool configure(size_t index, const std::string &time, uint8_t days,
                  bool enabled, uint32_t revision = UINT32_MAX);
   void dismiss();
+  void snooze();
   void dump_runtime() const;
   uint32_t revision(size_t index) const { return revisions_[index]; }
   uint8_t error_code() const { return error_code_; }
@@ -31,6 +32,7 @@ class AlarmManager final : public PollingComponent {
   std::string time_text(size_t index) const;
   std::string notification_time(size_t index) const;
   uint8_t active() const { return schedule_.active(); }
+  bool ringing() const { return schedule_.ringing(); }
   bool clock_valid() const { return clock_valid_; }
   enum class RestoreState : uint8_t { Ready, Invalid, ReadError };
   RestoreState restore_state() const { return restore_state_; }

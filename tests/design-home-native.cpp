@@ -51,6 +51,8 @@ void test_levels_and_styles() {
   CHECK(strip::level_of(true, true, 8) == strip::Level::WARNING);
   for (int state : {4, 16, 32, 64, 128})
     CHECK(strip::level_of(true, true, state) == strip::Level::ALERT);
+  CHECK(strip::level_of(true, true, 2, 2) == strip::Level::ALERT);  // Red.
+  CHECK(strip::level_of(true, true, 2, 1) == strip::Level::WARNING);
   CHECK(strip::style_of(strip::Level::ALERT).fill == strip::kAlert.fill);
   CHECK(strip::style_of(strip::Level::CALM).text == strip::kCalm.text);
 }
@@ -69,6 +71,10 @@ void test_texts() {
   auto calm = strip::present("Київ", "x", true, true, 1, 0, 9000, 0);
   CHECK(calm.text == "Київ\nТривоги немає");
   CHECK(calm.level == strip::Level::CALM);
+  auto seen = strip::present("Київ", "x", true, true, 1, 0, 9000, 0, 0,
+                             "помічено: БПЛА");
+  CHECK(seen.text == "Київ\nТривоги немає · помічено: БПЛА");
+  CHECK(seen.level == strip::Level::CALM);
   auto none = strip::present("Kyiv", "Missile", false, true, 4, 0, 9000, 2);
   CHECK(none.text == "Kyiv\nNo data");
   auto alert = strip::present("Київ", "Тривога", true, true, 16, 1000, 1000 + 47 * 60, 0);

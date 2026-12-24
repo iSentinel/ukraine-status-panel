@@ -12,6 +12,7 @@ struct Snapshot {
   uint32_t received_ms{100}, alerts_received_ms{100}, sequence{7};
   uint16_t alert_unknown_regions{}, alert_unknown_levels{};
   std::array<uint8_t, REGION_ALERT_COUNT> alert_levels{};
+  uint32_t alert_whole_regions{};
   std::array<ThreatCounts, REGION_ALERT_COUNT> active_region_threats{};
 };
 
@@ -37,6 +38,10 @@ void regional_truth() {
   const int city = region_alert_index(31), oblast = region_alert_index(14);
   s.active_region_threats[city].ballistic = 1;
   s.active_region_threats[oblast].uav = 2;
+  // Threats without an official alert do not make an alert region.
+  assert(region_state(s, 31, 110, 1000, region_alert_index) == 1);
+  s.alert_levels[city] = 1;
+  s.alert_levels[oblast] = 1;
   assert(region_state(s, 31, 110, 1000, region_alert_index) == 64);
   assert(region_state(s, 14, 110, 1000, region_alert_index) == 2);
   auto frame = neptun_frame(s, 110, 1000, region_alert_index);
@@ -72,13 +77,15 @@ void colors_and_types() {
   c.mig31k = 1;
   assert(state_from_counts(0, c, true) == 1);
   c.unknown = 1;
-  assert(state_from_counts(0, c, true) == 8);
+  assert(state_from_counts(1, c, true) == 8);
   c.kab = 1;
-  assert(state_from_counts(0, c, true) == 128);
+  assert(state_from_counts(1, c, true) == 128);
   c.missile = 1;
-  assert(state_from_counts(0, c, true) == 4);
+  assert(state_from_counts(1, c, true) == 4);
   c.ballistic = 1;
-  assert(state_from_counts(0, c, true) == 64);
+  assert(state_from_counts(1, c, true) == 64);
+  assert(state_from_counts(0, c, true) == 1);
+  assert(sighted_threat(c, true) == 64 && sighted_threat(c, false) == 0);
   assert(state_from_counts(0, c, false) == 1);
   assert(state_from_counts(1, c, false) == 8);
   assert(state_from_counts(2, c, false) == 16);
@@ -103,11 +110,25 @@ void wrap() {
 void selected_region() {
   Policy p;
   Snapshot s;
-  s.active_region_threats[region_alert_index(31)].ballistic = 1;
+  const size_t city = region_alert_index(31);
+  s.active_region_threats[city].ballistic = 1;
+  const auto quiet_frame = neptun_frame(s, 110, 1000, region_alert_index);
+  p.choose(quiet_frame, 110, 1000);
+  // Seen, but no official alert: the region stays clear and says why.
+  const auto seen = selected_for(p, s, 31, 110, 1000, region_alert_index);
+  assert(seen.state == 1 && seen.official == 0 && seen.sighted == 64);
+  s.alert_levels[city] = 2;
   const auto n = neptun_frame(s, 110, 1000, region_alert_index);
   p.choose(n, 110, 1000);
   const auto selected = selected_for(p, s, 31, 110, 1000, region_alert_index);
   assert(selected.valid && selected.supported && selected.state == 64);
+  assert(selected.official == 2 && selected.sighted == 0 && !selected.part);
+  // A region is "partly" in alert until it is listed as a whole.
+  const size_t oblast = region_alert_index(14);
+  s.alert_levels[oblast] = 1;
+  assert(selected_for(p, s, 14, 110, 1000, region_alert_index).part);
+  s.alert_whole_regions = 1UL << oblast;
+  assert(!selected_for(p, s, 14, 110, 1000, region_alert_index).part);
   assert(!p.partial());
   s.alert_unknown_regions = 1;
   p.choose(neptun_frame(s, 110, 1000, region_alert_index), 110, 1000);

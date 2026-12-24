@@ -62,9 +62,23 @@ static void rejected() {
   assert(verified_identity(R"({"model":"SPEM-003CEBEU63","gen":2})"));
 }
 
+/** Only "power was switched on" counts as the end of a power cut. */
+static void meter_start() {
+  bool by_power = false;
+  uint32_t seconds = 0;
+  assert(parse_start(R"({"uptime":612,"reset_reason":1,"alt":{}})", &by_power, &seconds));
+  assert(by_power && seconds == 612);
+  assert(parse_start(R"({"uptime":5,"reset_reason":3})", &by_power, &seconds));
+  assert(!by_power && seconds == 5);
+  for (const char *text : {"", "{}", "{", R"({"uptime":5})", R"({"uptime":-5,"reset_reason":1})",
+                           R"({"uptime":"5","reset_reason":1})"})
+    assert(!parse_start(text, &by_power, &seconds));
+}
+
 int main() {
   partial_phases();
   device_errors();
   rejected();
+  meter_start();
   std::puts("FIRST_STAGE481_PARSER=PASS");
 }

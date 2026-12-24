@@ -64,6 +64,9 @@ class FuelClient : public Component {
   static constexpr uint32_t RETRY_MS = 15U * 60U * 1000U;
   // Try again soon when the HTTPS gate was busy with other requests.
   static constexpr uint32_t GATE_BUSY_RETRY_MS = 60U * 1000U;
+  // On a slow line alerts may stop every try; then wait longer.
+  static constexpr uint8_t MAX_INTERRUPTIONS = 5;
+  uint8_t interruptions_{0};
 
   mutable std::mutex state_mutex_;
   Snapshot snapshot_{};

@@ -29,7 +29,7 @@ class OutageClient {
     std::array<Slot, MAX_DAY_SLOTS> slots{};
   };
   struct PowerViewFrame {
-    TodaySlotFrame timeline{};
+    TodaySlotFrame timeline{}, tomorrow{};
     uint8_t group{0}, subgroup{1};
     bool configured{false}, stale{true}, fetch_ok{false}, tomorrow_valid{false};
     DayStatus today_status{DayStatus::UNKNOWN};
@@ -113,6 +113,9 @@ void check_consistent(const OutageClient::PowerViewFrame &frame) {
   assert(frame.timeline.slots[0].type == 2);
   assert(frame.today_definite_minutes == 60);
   assert(frame.tomorrow_definite_minutes == 90);
+  // Tomorrow is known but still waits for its schedule: shown, not trusted.
+  assert(frame.tomorrow.valid && !frame.tomorrow.confirmed);
+  assert(frame.tomorrow.count == 1 && frame.tomorrow.slots[0].end_min == 390);
 }
 
 void concurrent_generations() {
@@ -139,9 +142,12 @@ void invalidation_and_quality() {
   OutageClient client;
   set_generation(client, 1);
   client.clock_ms_ = 301;
+  client.snapshot_.tomorrow.status = OutageClient::DayStatus::SCHEDULE_APPLIES;
   auto frame = client.power_view_frame();
   assert(frame.timeline.valid && !frame.timeline.confirmed && frame.stale);
+  assert(!frame.tomorrow.confirmed);
   client.clock_ms_ = 101;
+  assert(client.power_view_frame().tomorrow.confirmed);
   {
     std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
     client.snapshot_.fetch_ok = false;
@@ -157,6 +163,7 @@ void invalidation_and_quality() {
   frame = client.power_view_frame();
   assert(frame.timeline.valid && !frame.timeline.confirmed);
   assert(!frame.tomorrow_valid && frame.tomorrow_date.empty());
+  assert(!frame.tomorrow.valid && frame.tomorrow.count == 0);
   assert(frame.tomorrow_definite_minutes == 0);
   assert(frame.today_definite_minutes == 60);
 }

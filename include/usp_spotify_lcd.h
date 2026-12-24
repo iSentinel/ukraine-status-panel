@@ -14,7 +14,8 @@ struct Widgets {
 
 
 /** Conservative UI admission; worker policy remains authoritative at dispatch. */
-struct ValueCapabilities { bool seek{false}; bool volume{false}; };
+/** skip: a podcast is playing, so the side buttons jump by 15 seconds. */
+struct ValueCapabilities { bool seek{false}; bool volume{false}; bool skip{false}; };
 
 inline bool fresh_playback(const usp_spotify_playback_worker::PlaybackState &state,
                            usp_spotify_tokens::Phase phase,uint32_t now) {
@@ -35,6 +36,7 @@ inline ValueCapabilities value_capabilities(
       snapshot.volume_percent<=100;
   out.seek=snapshot.has_item && snapshot.duration_ms>1 &&
       snapshot.seek.known && snapshot.seek.allowed;
+  out.skip=out.seek && snapshot.type==usp_spotify_playback::ItemType::EPISODE;
   return out;
 }
 
@@ -93,9 +95,9 @@ inline void controls(const Widgets &w,const usp_spotify_presentation::View &view
                      const usp_spotify_captions::Content &text,
                      const usp_spotify_controls::ControlView &state,
                      const ValueCapabilities &values={},bool devices=false) {
-  usp_lcd_navigation::button_text(w.previous,text.previous);
+  usp_lcd_navigation::button_text(w.previous,values.skip?"-15":text.previous);
   usp_lcd_navigation::button_text(w.play,text.play);
-  usp_lcd_navigation::button_text(w.next,text.next);
+  usp_lcd_navigation::button_text(w.next,values.skip?"+15":text.next);
   usp_lcd_navigation::button_text(w.device,text.device_caption);
   const int progress=static_cast<int>(view.progress_permille);
   slider_value(w.progress,progress);
@@ -105,9 +107,10 @@ inline void controls(const Widgets &w,const usp_spotify_presentation::View &view
       view.mode==usp_spotify_presentation::Mode::PAUSED;
   const auto mask=playback && state.phase==usp_spotify_controls::Phase::IDLE ?
       state.allowed_mask : 0;
-  enabled(w.previous,(mask & 8U)!=0);
+  const bool skip=values.skip && playback && state.phase==usp_spotify_controls::Phase::IDLE;
+  enabled(w.previous,skip || (mask & 8U)!=0);
   enabled(w.play,(mask & (view.playing?2U:1U))!=0);
-  enabled(w.next,(mask & 4U)!=0);
+  enabled(w.next,skip || (mask & 4U)!=0);
   enabled(w.device,devices);
   enabled(w.progress,playback && values.seek);
   enabled(w.volume,playback && values.volume);
@@ -117,12 +120,18 @@ inline void controls(const Widgets &w,const usp_spotify_presentation::View &view
 inline void render(const Widgets &widgets,const usp_spotify_presentation::View &view,
                    unsigned language,bool artwork_ready=false,
                    const usp_spotify_controls::ControlView &state={},
-                   const ValueCapabilities &values={},bool devices=false) {
+                   const ValueCapabilities &values={},bool devices=false,
+                   const char *next_line="") {
   const auto text=usp_spotify_captions::describe(view,language);
   auto presented=text;
   if(view.mode==usp_spotify_presentation::Mode::PLAYING ||
       view.mode==usp_spotify_presentation::Mode::PAUSED)
     presented.info.hint=usp_spotify_controls::hint(state,language,text.info.hint);
+  // The next track replaces only the calm hints, never an error message.
+  using usp_spotify_controls::Outcome;
+  if(*next_line && state.phase==usp_spotify_controls::Phase::IDLE &&
+      (state.outcome==Outcome::NONE || state.outcome==Outcome::ACCEPTED))
+    presented.info.hint=next_line;
   labels(widgets,view,presented,artwork_ready);
   controls(widgets,view,presented,state,values,devices);
 }

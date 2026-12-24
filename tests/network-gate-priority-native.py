@@ -86,6 +86,24 @@ int main() {
   first.join(); alert.join(); normal.join();
   assert(critical_order == 1);
   assert(normal_order == 2);
+
+  // A long download that looks for waiting alerts lets them in at once.
+  std::atomic<bool> long_ready{false};
+  std::thread download([&]() {
+    HttpsTransaction tx("fuel.minfin", HttpsPriority::BACKGROUND, 1000);
+    assert(tx.acquired());
+    long_ready.store(true, std::memory_order_release);
+    for (int part = 0; part < 200 && https_critical_waiters().load() == 0; ++part)
+      std::this_thread::sleep_for(milliseconds(10));
+  });
+  while (!long_ready.load(std::memory_order_acquire)) std::this_thread::yield();
+  const auto asked = steady_clock::now();
+  {
+    HttpsTransaction alerts("neptun.alerts", HttpsPriority::CRITICAL, 12000);
+    assert(alerts.acquired());
+  }
+  assert(duration_cast<milliseconds>(steady_clock::now() - asked).count() < 500);
+  download.join();
   assert(https_waiters().load() == 0);
   assert(https_critical_waiters().load() == 0);
   assert(https_active_owner().load() == nullptr);

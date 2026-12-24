@@ -119,7 +119,7 @@ def execute(folder, label, sources, definitions, repeat):
     ):
         command += [str(decoder_object(folder))]
     command += ["-o", str(binary)]
-    checked_run(command, 60)
+    checked_run(command, 300)
     for attempt in range(repeat):
         logger.debug("Running {} attempt {}/{}", label, attempt + 1, repeat)
         checked_run([str(binary)], 30)

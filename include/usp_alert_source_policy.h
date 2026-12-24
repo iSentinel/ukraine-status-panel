@@ -20,6 +20,9 @@ struct Selected {
   uint16_t region{}, flags{};
   uint32_t sequence{};
   uint8_t state{};
+  uint8_t official{};  // Official level: 0 none, 1 yellow, 2 red.
+  uint8_t sighted{};   // Threat type seen without an official alert.
+  bool part{};         // Only some districts have the alert.
   bool valid{}, supported{};
 };
 
@@ -48,17 +51,26 @@ bool alerts_partial(const Snapshot &s) {
   return s.alert_unknown_regions != 0 || s.alert_unknown_levels != 0;
 }
 
+/** The most dangerous threat type seen in the region, 0 when none is. */
+template<class Counts>
+uint8_t sighted_threat(const Counts &c, bool details_fresh) {
+  if (!details_fresh) return 0;
+  if (c.ballistic) return 64;
+  if (c.missile) return 4;
+  if (c.kab) return 128;
+  if (c.uav || c.fpv || c.recon) return 2;
+  return c.unknown ? 8 : 0;
+}
+
+/**
+ * Colour state of one region. Only an official alert (level 1 or 2) makes a
+ * region an alert region; the sighted threat type then names it. A threat
+ * without an official alert is shown by its own marker, not as an alert.
+ */
 template<class Counts>
 uint8_t state_from_counts(uint8_t level, const Counts &c, bool details_fresh) {
-  if (details_fresh) {
-    if (c.ballistic) return 64;
-    if (c.missile) return 4;
-    if (c.kab) return 128;
-    if (c.uav || c.fpv || c.recon) return 2;
-    if (c.unknown) return 8;
-  }
-  // Carrier observations do not invent an official air alert. Preserve the
-  // regional NEPTUN level when no more-specific fresh threat type is known.
+  const uint8_t threat = sighted_threat(c, details_fresh);
+  if (level != 0 && threat != 0) return threat;
   if (level == 2) return 16;  // red: official air alert
   if (level == 1) return 8;   // yellow: regional threat/warning
   return 1;
@@ -145,6 +157,24 @@ class Policy {
   Source source_{Source::NONE};
 };
 
+/** Fill in what NEPTUN says about the official alert of this region. */
+template<class Snapshot, class RegionIndex>
+void add_official(Selected &value, const Snapshot &s, uint32_t now,
+                  uint32_t timeout, RegionIndex index_for) {
+  const int index = index_for(value.region);
+  if (index < 0) return;
+  const size_t slot = static_cast<size_t>(index);
+  value.official = s.alert_levels[slot];
+  if (value.official != 0) {
+    // Kyiv (31) is one city without districts, whichever list names it.
+    value.part = value.region != 31 &&
+        (s.alert_whole_regions & (1UL << slot)) == 0;
+    return;
+  }
+  value.sighted = sighted_threat(s.active_region_threats[slot],
+                                 recent(s.valid, s.received_ms, now, timeout));
+}
+
 template<class Snapshot, class RegionIndex>
 Selected selected_for(const Policy &p, const Snapshot &s, uint16_t region,
                       uint32_t now, uint32_t timeout, RegionIndex index_for) {
@@ -155,6 +185,7 @@ Selected selected_for(const Policy &p, const Snapshot &s, uint16_t region,
     value.state = region_state(s, region, now, timeout, index_for);
     value.supported = value.state != 0;
     value.sequence = s.sequence;
+    add_official(value, s, now, timeout, index_for);
   } else if (p.source() == Source::API) {
     const uint16_t mask_region = region == 31 ? 14 : region;
     for (size_t i = 0; i < 25; ++i) {
@@ -163,6 +194,9 @@ Selected selected_for(const Policy &p, const Snapshot &s, uint16_t region,
       value.valid = true;
       value.supported = value.state != 0;
       value.sequence = p.chosen().sequence;
+      // This source has no level: drones and "air threat" are yellow.
+      value.official = value.state <= 1 ? 0
+          : (value.state == 2 || value.state == 8) ? 1 : 2;
       break;
     }
   }

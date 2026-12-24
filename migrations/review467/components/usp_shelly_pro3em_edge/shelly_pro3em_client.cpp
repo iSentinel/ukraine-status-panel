@@ -140,6 +140,26 @@ bool verified_identity(const std::string &body) {
 }
 
 /**
+ * Read how long the meter has been running and why it started.
+ * Shelly does not document the reasons. The chip inside calls 1 "power was
+ * switched on", and this meter answered 1 after the real power cut of
+ * 24.12.2026. Any other number is not taken for a power cut.
+ */
+bool parse_start(const std::string &body, bool *by_power, uint32_t *seconds) {
+  static constexpr int POWER_ON = 1;
+  if (body.empty() || body.size() > 2048 ||
+      !unique_json_keys(body)) return false;
+  auto document = json::parse_json(body);
+  if (document.isNull() || !document.is<JsonObject>()) return false;
+  JsonObjectConst root = document.as<JsonObjectConst>();
+  if (!root["uptime"].is<uint32_t>() || !root["reset_reason"].is<int>())
+    return false;
+  *seconds = root["uptime"].as<uint32_t>();
+  *by_power = root["reset_reason"].as<int>() == POWER_ON;
+  return true;
+}
+
+/**
  * Accept device-wide errors only when the readings are still usable.
  *
  * A lost phase breaks the phase order, so "phase_sequence" is a warning. Any
@@ -417,6 +437,7 @@ void ShellyPro3EmClient::perform_refresh_(bool scheduled) {
         request, "Shelly.GetDeviceInfo", &body, &code, &rpc_ms, &auth);
     next.model_verified = info && verified_identity(body);
     if (next.model_verified) {
+      this->read_start_(request, &next);
       body.clear();
       const bool sample = this->fetch_rpc_(
           request, "EM.GetStatus?id=0", &body, &code, &rpc_ms, &auth);
@@ -437,6 +458,29 @@ void ShellyPro3EmClient::perform_refresh_(bool scheduled) {
            static_cast<unsigned long>(next.duration_ms));
 }
 
+/**
+ * After a silence ask the meter when it started. While it keeps answering it
+ * cannot have restarted, so the earlier answer is reused.
+ */
+void ShellyPro3EmClient::read_start_(const Request &request, Snapshot *next) {
+  const Snapshot previous = this->snapshot();
+  if (previous.complete) {
+    next->started_by_power = previous.started_by_power;
+    next->started_ms = previous.started_ms;
+    return;
+  }
+  std::string body;
+  int code = 0;
+  uint32_t duration = 0, seconds = 0;
+  bool auth = false, by_power = false;
+  if (!this->fetch_rpc_(request, "Sys.GetStatus", &body, &code, &duration, &auth) ||
+      !parse_start(body, &by_power, &seconds)) return;
+  next->started_by_power = by_power;
+  next->started_ms = static_cast<int64_t>(millis_64()) - int64_t{seconds} * 1000;
+  ESP_LOGI(TAG, "Pro3EM running for %lu s, started by power=%s",
+           static_cast<unsigned long>(seconds), YESNO(by_power));
+}
+
 bool ShellyPro3EmClient::fetch_rpc_(const Request &request,
                                    const char *method, std::string *body,
                                    int *code, uint32_t *duration_ms,
@@ -445,6 +489,7 @@ bool ShellyPro3EmClient::fetch_rpc_(const Request &request,
   *code = 0;
   *auth_required = false;
   if (std::strcmp(method, "Shelly.GetDeviceInfo") != 0 &&
+      std::strcmp(method, "Sys.GetStatus") != 0 &&
       std::strcmp(method, "EM.GetStatus?id=0") != 0) return false;
   const std::string url = "http://" + request.host + ":" +
       std::to_string(request.port) + "/rpc/" + method;

@@ -186,6 +186,9 @@ void alerts() {
     const auto scanner = parse<AlertScanner>(text, chunk);
     assert(scanner.complete() && scanner.result().entries == 2);
     assert(scanner.result().levels[region_alert_index(14)] == 2);
+    // Only a district is listed, so the region is not covered as a whole.
+    assert((scanner.result().whole_regions &
+            (1UL << region_alert_index(14))) == 0);
     assert(scanner.result().levels[region_alert_index(31)] == 1);
   }
   for (size_t cut = 0; cut < text.size(); ++cut)

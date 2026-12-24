@@ -6,6 +6,7 @@ using esp_err_t = int;
 constexpr esp_err_t ESP_OK = 0;
 constexpr esp_err_t ESP_FAIL = -1;
 constexpr esp_err_t ESP_ERR_NVS_NOT_FOUND = 0x1102;
+constexpr esp_err_t ESP_ERR_NVS_INVALID_LENGTH = 0x110C;
 constexpr int NVS_READONLY = 0;
 constexpr int NVS_READWRITE = 1;
 esp_err_t nvs_open(const char *ns, int mode, nvs_handle_t *handle);

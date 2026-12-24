@@ -12,7 +12,7 @@ for contract in (
     "PLAYING_POLL_MS = 5000",
     "PAUSED_POLL_MS = 5000",
     "IDLE_POLL_MS = 60000",
-    "state.snapshot.is_playing",
+    "poll_delay(state.snapshot)",
     "BODY_BYTES = 32768",
 ):
     assert contract in engine

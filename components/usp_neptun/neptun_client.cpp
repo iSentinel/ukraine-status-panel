@@ -275,7 +275,7 @@ bool NeptunClient::fetch_snapshot_(Snapshot *snapshot) {
 
 bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
   usp_network::HttpsTransaction network_tx(
-      "neptun.threats", usp_network::HttpsPriority::CRITICAL, 500);
+      "neptun.threats", usp_network::HttpsPriority::CRITICAL, GATE_WAIT_MS);
   if (!network_tx.acquired()) {
     this->https_gate_busy_during_request_ = true;
     ESP_LOGW(TAG, "NEPTUN threats skipped: HTTPS gate busy");
@@ -349,7 +349,7 @@ bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
 
 bool NeptunClient::fetch_alerts_(Snapshot *snapshot) {
   usp_network::HttpsTransaction network_tx(
-      "neptun.alerts", usp_network::HttpsPriority::CRITICAL, 500);
+      "neptun.alerts", usp_network::HttpsPriority::CRITICAL, GATE_WAIT_MS);
   if (!network_tx.acquired()) {
     this->https_gate_busy_during_request_ = true;
     ESP_LOGW(TAG, "NEPTUN alerts skipped: HTTPS gate busy");
@@ -382,6 +382,7 @@ bool NeptunClient::fetch_alerts_(Snapshot *snapshot) {
   snapshot->alert_unknown_regions = alerts.unknown_regions;
   snapshot->alert_unknown_levels = alerts.unknown_levels;
   snapshot->alert_levels = alerts.levels;
+  snapshot->alert_whole_regions = alerts.whole_regions;
   ESP_LOGD(TAG, "NEPTUN alerts new_conn=%u conn_total=%lu request_ms=%lu entries=%u",
            result.connected_events,
            static_cast<unsigned long>(this->transport_connections_),

@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 from loguru import logger
 
 ROOT = Path(__file__).resolve().parents[1]
+# The copy that the current firmware is built from.
+COMPONENT = ROOT / "migrations/review464/components/usp_alarm"
 
 
 def compile_case(compiler, source, output, manager=False):
@@ -15,13 +17,13 @@ def compile_case(compiler, source, output, manager=False):
     command = [
         compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
         "-fsanitize=address,undefined", "-g", "-I", str(ROOT / "include"),
-        "-I", str(ROOT / "components/usp_alarm"),
+        "-I", str(COMPONENT),
         "-I", str(ROOT / "tests/alarm_host/shims"),
         str(ROOT / "tests" / source),
     ]
     if manager:
         command.extend([
-            str(ROOT / "components/usp_alarm/alarm_manager.cpp"),
+            str(COMPONENT / "alarm_manager.cpp"),
             str(ROOT / "tests/alarm_host/alarm-nvs-mock.cpp"),
         ])
     subprocess.run(command + ["-o", str(output)], check=True)
