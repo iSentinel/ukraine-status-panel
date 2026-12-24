@@ -37,6 +37,10 @@ def check_wiring() -> None:
     profile = PROFILE.read_text(encoding="utf-8")
     assert "usp_outage_ahead::home(view, minute, lang)" in profile
     assert "usp_outage_ahead::power(view, minute, lang)" in profile
+    assert "usp_outage_ahead::summary(view, lang)" in profile
+    assert "view, lang, ESPTime::timezone_offset())" in profile
+    # The colour names sit at the bottom of the card and must fit into it.
+    assert "resize(id(lcd_power_lower_panel), full ? 284 : 236);" in profile
     client = CLIENT.read_text(encoding="utf-8")
     assert 'if (root["tomorrow"].isNull()) {' in client
 

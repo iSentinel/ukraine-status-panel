@@ -8,6 +8,9 @@
 
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#ifdef USE_MDNS
+#include "mdns.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -137,6 +140,30 @@ bool verified_identity(const std::string &body) {
   return !model.isNull() &&
          std::string_view(model.c_str(), model.size()) == "SPEM-003CEBEU63"
          && root["gen"].is<int>() && root["gen"].as<int>() == 2;
+}
+
+/** The meter's own name from its checked answer; empty when unusual. */
+std::string meter_name_from(const std::string &body) {
+  auto document = json::parse_json(body);
+  if (document.isNull() || !document.is<JsonObject>()) return "";
+  const JsonObjectConst root = document.as<JsonObjectConst>();
+  if (!root["id"].is<const char *>()) return "";
+  const std::string name = root["id"].as<const char *>();
+  return meter_name_valid(name) ? name : "";
+}
+
+/** Ask the home network which address belongs to this name. */
+std::string address_of([[maybe_unused]] const std::string &name) {
+#ifdef USE_MDNS
+  static constexpr uint32_t WAIT_MS = 2000;
+  esp_ip4_addr_t address{};
+  if (mdns_query_a(name.c_str(), WAIT_MS, &address) != ESP_OK) return "";
+  char text[16];
+  std::snprintf(text, sizeof(text), IPSTR, IP2STR(&address));
+  return text;
+#else
+  return "";
+#endif
 }
 
 /**
@@ -351,6 +378,21 @@ bool ShellyPro3EmClient::ui_sample_fresh() const {
       usp_shelly_status465::Reason::Ready;
 }
 
+void ShellyPro3EmClient::set_meter_name(const std::string &value) {
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  this->meter_name_ = meter_name_valid(value) ? value : "";
+}
+
+std::string ShellyPro3EmClient::meter_name() const {
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  return this->meter_name_;
+}
+
+std::string ShellyPro3EmClient::take_found_host() {
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  return std::exchange(this->found_host_, std::string{});
+}
+
 void ShellyPro3EmClient::request_refresh() {
   if (this->enabled() && this->configured()) this->refresh_requested_.store(true);
 }
@@ -437,6 +479,8 @@ void ShellyPro3EmClient::perform_refresh_(bool scheduled) {
         request, "Shelly.GetDeviceInfo", &body, &code, &rpc_ms, &auth);
     next.model_verified = info && verified_identity(body);
     if (next.model_verified) {
+      const std::string name = meter_name_from(body);
+      if (!name.empty()) this->set_meter_name(name);
       this->read_start_(request, &next);
       body.clear();
       const bool sample = this->fetch_rpc_(
@@ -456,6 +500,32 @@ void ShellyPro3EmClient::perform_refresh_(bool scheduled) {
   ESP_LOGI(TAG, "Pro3EM identity=%s complete=%s code=%d duration=%lu ms",
            YESNO(next.model_verified), YESNO(next.complete), code,
            static_cast<unsigned long>(next.duration_ms));
+  if (this->finder_.due(online, next.reachable, millis()))
+    this->find_meter_(request);
+}
+
+/**
+ * The router may have given the meter another address. Offer the new one only
+ * after the same meter has answered there. The password is not sent for this.
+ */
+void ShellyPro3EmClient::find_meter_(const Request &request) {
+  const std::string name = this->meter_name();
+  if (name.empty()) return;
+  Request found = request;
+  found.password.clear();
+  found.host = address_of(name);
+  if (found.host.empty() || found.host == request.host) return;
+  std::string body;
+  int code = 0;
+  uint32_t duration = 0;
+  bool auth = false;
+  if (!this->fetch_rpc_(found, "Shelly.GetDeviceInfo", &body, &code, &duration, &auth) ||
+      !verified_identity(body) || meter_name_from(body) != name) return;
+  ESP_LOGI(TAG, "Pro3EM answers at a new address");
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  if (request.generation != this->config_generation_) return;
+  this->found_host_ = found.host;
+  this->update_pending_.store(true, std::memory_order_release);
 }
 
 /**

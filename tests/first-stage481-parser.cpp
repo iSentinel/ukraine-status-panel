@@ -75,7 +75,16 @@ static void meter_start() {
     assert(!parse_start(text, &by_power, &seconds));
 }
 
+/** The meter is looked up later only by a name it gave itself. */
+static void meter_name() {
+  assert(meter_name_from(R"({"id":"shellypro3em-0123456789ab","gen":2})") ==
+         "shellypro3em-0123456789ab");
+  for (const char *text : {"", "{}", R"({"id":7})", R"({"id":"router"})"})
+    assert(meter_name_from(text).empty());
+}
+
 int main() {
+  meter_name();
   partial_phases();
   device_errors();
   rejected();

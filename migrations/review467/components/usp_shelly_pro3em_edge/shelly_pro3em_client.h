@@ -3,6 +3,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 
+#include "meter_finder.h"
 #include "shelly_status465.h"
 
 #include <array>
@@ -44,6 +45,11 @@ class ShellyPro3EmClient : public Component {
   void set_port(uint16_t value);
   void set_password(const std::string &value);
   void request_refresh();
+  /// Name of the meter, kept over a restart by the caller.
+  void set_meter_name(const std::string &value);
+  std::string meter_name() const;
+  /// New address of the meter, given out once; empty when there is none.
+  std::string take_found_host();
 
   Trigger<> *get_update_trigger() { return &update_trigger_; }
 
@@ -97,6 +103,7 @@ class ShellyPro3EmClient : public Component {
   void worker_loop();
   void perform_refresh_(bool scheduled);
   void read_start_(const Request &request, Snapshot *next);
+  void find_meter_(const Request &request);
   bool fetch_rpc_(const Request &request, const char *method,
                   std::string *body, int *code,
                   uint32_t *duration_ms, bool *auth_required);
@@ -109,6 +116,9 @@ class ShellyPro3EmClient : public Component {
   std::string password_;
   Snapshot snapshot_{};
   uint64_t config_generation_{0};
+  std::string meter_name_;  // the next two are guarded by config_mutex_
+  std::string found_host_;
+  MeterFinder finder_;  // used only by the worker
 
   TaskHandle_t worker_task_{nullptr};
   std::atomic<bool> stop_worker_{false};

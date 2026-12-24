@@ -84,7 +84,10 @@ def check_parser() -> None:
     module.HEADER = SHELLY / "shelly_pro3em_client.h"
     module.HARNESS = TESTS / "first-stage481-parser.cpp"
     include = os.environ.get("USP_ARDUINOJSON_INCLUDE", str(module.JSON))
-    run(module.standalone_source(), ["-isystem", include])
+    finder = ('#include "meter_finder.h"\n'
+              "using namespace esphome::usp_shelly_pro3em_edge;\n")
+    run(finder + module.standalone_source(),
+        ["-I", str(SHELLY), "-isystem", include])
 
 
 def check_profile() -> None:

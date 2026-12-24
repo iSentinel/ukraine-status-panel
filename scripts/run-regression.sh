@@ -631,6 +631,8 @@ run review433-readiness461-native.py
 run r43313-network-qr462-native.py
 run r43314-visible-outage463-native.py
 run_current r43314-visible-outage463-native.py --config
+run outage-ahead-native.py
+run shelly-new-address-native.py
 run r43317-codegen463-path-audit-native.py
 run review433-readiness463-native.py
 run review433-expanded461-native.py

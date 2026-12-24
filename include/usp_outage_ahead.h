@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <string>
 
 #include "usp_outage_next460.h"
@@ -88,6 +89,51 @@ std::string power(const View &view, int minute, uint8_t lang) {
                 start / 60, start % 60, end / 60, end % 60);
   return prefix + (next.start >= DAY
       ? localized(lang, "завтра ", "завтра ", "tomorrow ") : "") + hours;
+}
+
+/** Outage hours of both days; "--" for a day without a confirmed schedule. */
+template <typename View>
+std::string summary(const View &view, uint8_t lang) {
+  if (!view.configured || !view.timeline.valid)
+    return usp_power_atomic_text457::summary(view, lang);
+  const bool tomorrow = view.tomorrow.valid && view.tomorrow.confirmed;
+  return usp_ui_i18n::outage_day_summary(
+      view.timeline.confirmed ? view.today_definite_minutes : -1,
+      tomorrow ? view.tomorrow_definite_minutes : -1, lang);
+}
+
+/** "2026-12-24T15:39:02+00:00" as local "24.12 17:39"; other text as it is. */
+inline std::string local_stamp(const std::string &text, int offset_seconds) {
+  int year, month, day, hour, minute, second, zone_hour = 0, zone_minute = 0;
+  char sign = 0;
+  const int read = std::sscanf(
+      text.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d%c%2d:%2d", &year, &month, &day,
+      &hour, &minute, &second, &sign, &zone_hour, &zone_minute);
+  const bool shifted = read == 9 && (sign == '+' || sign == '-');
+  if (!shifted && !(read == 7 && sign == 'Z')) return text;
+  const int zone = (zone_hour * 60 + zone_minute) * (sign == '-' ? -1 : 1);
+  const int local = hour * 60 + minute - zone + offset_seconds / 60;
+  std::tm date{};
+  date.tm_year = year - 1900;
+  date.tm_mon = month - 1;
+  // Noon keeps the date right in any time zone; mktime fixes month ends.
+  date.tm_mday = day + (local < 0 ? -1 : local / DAY);
+  date.tm_hour = 12;
+  if (std::mktime(&date) == static_cast<std::time_t>(-1)) return text;
+  const int clock = (local + DAY) % DAY;
+  char value[32];
+  std::snprintf(value, sizeof(value), "%02d.%02d %02d:%02d", date.tm_mday,
+                date.tm_mon + 1, clock / 60, clock % 60);
+  return value;
+}
+
+/** When the provider last changed the schedule, in local time. */
+template <typename View>
+std::string updated(const View &view, uint8_t lang, int offset_seconds) {
+  const std::string prefix = usp_power_atomic_text457::localized(
+      lang, "Оновлено: ", "Обновлено: ", "Updated: ");
+  return prefix + (view.provider_updated.empty()
+      ? "--" : local_stamp(view.provider_updated, offset_seconds));
 }
 
 }  // namespace usp_outage_ahead

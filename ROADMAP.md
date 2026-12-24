@@ -2,25 +2,40 @@
 
 ## Public release status
 
-Published source: `0.115.407-dev`, first-flash `validation-required`. Separately installed physical panel: `0.115.415-dev`, accepted rollback `0.115.414-dev`; these private release sources are not in this checkout. Public CI does not approve that installed image.
+Published source on `main`: `0.115.407-dev`, first-flash `validation-required`. There is no public firmware release yet. Current development is on the branch `firmware/0.115.483-next` (`0.115.483-dev`, ESPHome 2026.12.2); see `docs/FEATURES_483.md` there.
 
 Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touch-LCD-7B.
 
-## Current focus
+## Done in 0.115.483-dev
 
-- Finish physical validation of the Home header after separating the Weather and Wi-Fi indicators.
-- Complete battery UI validation with a 1S 3.7 V Li-Po connected to the board battery input.
-- Validate optional SHT4x hardware on a physical SHT41/SHT45 sensor.
-- Keep Shelly Pro EM-50 integration read-only and robust through outages and recovery.
-- Improve public first-flash and Web Installer documentation for new users.
+- Home header: Weather, Wi-Fi, mains, grid and language no longer overlap.
+- Alert window with separate melodies for a yellow alert, a red alert and the all-clear, a sound switch and quiet hours.
+- Old alert data is shown as unknown (grey regions, `--`), never as "no alert".
+- Shelly Pro 3EM: per-phase readings, actual power under the outage plan, and power cuts marked once the meter is back.
+- The panel finds the meter again by its name when the router gives it another address.
 
-## Planned
+## Open: needs hardware
 
-- Passive buzzer alerts with configurable sound profiles.
+- Battery UI with a 1S 3.7 V Li-Po connected to the board battery input.
+- Optional SHT4x support on a physical SHT41/SHT45 sensor.
 - Ambient-light based display brightness.
 - Additional indoor-air sensors through the shared I²C expansion path.
-- More reusable hardware profiles while keeping Waveshare ESP32-S3-Touch-LCD-7B as the reference target.
+- More hardware profiles while keeping Waveshare ESP32-S3-Touch-LCD-7B as the reference target.
+
+## Open: needs a person at the panel
+
+- Confirm whether the rare map flicker of earlier versions is gone.
+- Try the Wi-Fi trial, a static address and an alarm missed while the panel was off.
+
+## Open: needs a release
+
+- First USB installation on a clean panel, with documentation for new users.
 - Tagged releases with immutable firmware hashes and release notes.
+
+## Postponed
+
+- Longer event history: it needs a new storage format.
+- A default Spotify device: for now it is chosen on the screen.
 
 ## Release policy
 

@@ -11,7 +11,12 @@ struct Timeline {
   std::array<Slot, 8> slots{};
   void add(Slot slot) { slots[count++] = slot; }
 };
-struct View { Timeline timeline, tomorrow; };
+struct View {
+  Timeline timeline, tomorrow;
+  bool configured = true, tomorrow_valid = true;
+  int today_definite_minutes = 0, tomorrow_definite_minutes = 0;
+  std::string provider_updated;
+};
 
 using usp_ui_i18n::compact_relative_change;
 namespace ahead = usp_outage_ahead;
@@ -68,7 +73,34 @@ void none_at_all() {
   assert(ahead::home(view, 600, 2) == usp_ui_i18n::compact_outage_no_changes(2));
 }
 
+/** "0 hours" is shown only for a confirmed schedule. */
+void hours_need_a_schedule() {
+  View view;
+  view.tomorrow_definite_minutes = 90;
+  assert(ahead::summary(view, 2) == "Today 0h0m · Tomorrow 1h30m");
+  view.timeline.confirmed = view.tomorrow.confirmed = false;
+  assert(ahead::summary(view, 2) == "Today -- · Tomorrow --");
+  view.timeline.valid = false;
+  assert(ahead::summary(view, 2) == "Loading schedule...");
+}
+
+/** The time of the last change is local and keeps the right date. */
+void local_time_of_change() {
+  using ahead::local_stamp;
+  assert(local_stamp("2026-12-24T15:39:02+00:00", 7200) == "24.12 17:39");
+  assert(local_stamp("2026-12-31T22:05:00Z", 7200) == "01.01 00:05");
+  assert(local_stamp("2026-06-01T00:30:00+03:00", 0) == "31.05 21:30");
+  assert(local_stamp("2026-06-01T00:30:00+03:00", 10800) == "01.06 00:30");
+  assert(local_stamp("yesterday", 7200) == "yesterday");
+  View view;
+  assert(ahead::updated(view, 1, 7200) == "Обновлено: --");
+  view.provider_updated = "2026-12-24T15:39:02+00:00";
+  assert(ahead::updated(view, 0, 7200) == "Оновлено: 24.12 17:39");
+}
+
 int main() {
+  hours_need_a_schedule();
+  local_time_of_change();
   same_without_tomorrow();
   looks_into_tomorrow();
   joins_midnight();

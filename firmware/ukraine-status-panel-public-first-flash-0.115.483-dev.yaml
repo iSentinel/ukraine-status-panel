@@ -1193,6 +1193,10 @@ globals:
     type: uint8_t
     restore_value: yes
     initial_value: "0"
+  - id: shelly_meter_name
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 32
   - id: shelly_mains_channel
     type: uint8_t
     restore_value: no
@@ -4614,7 +4618,7 @@ lvgl:
               x: 28
               y: 14
               width: 250
-              height: 32
+              height: 38
               long_mode: DOT
               text: "Map"
               text_font: usp_i18n_28
@@ -6860,7 +6864,7 @@ lvgl:
               x: 28
               y: 570
               width: 968
-              height: 22
+              height: 26
               text: "--"
               text_font: usp_i18n_18
               text_color: 0x90A4B8
@@ -7643,7 +7647,7 @@ lvgl:
               x: 28
               y: 286
               width: 968
-              height: 200
+              height: 236
               scrollable: false
               radius: 16
               bg_color: 0x0C1828
@@ -8180,14 +8184,14 @@ lvgl:
                     y: 153
                     width: 420
                     long_mode: DOT
-                    height: 22
+                    height: 28
                     text: "Updated: --"
                     text_font: usp_i18n_18
                     text_color: 0x90A4B8
 
                 - obj:
                     x: 20
-                    y: 181
+                    y: 201
                     width: 12
                     height: 12
                     bg_color: 0x23543B
@@ -8198,15 +8202,15 @@ lvgl:
                 - label:
                     id: power_timeline_legend_0
                     x: 40
-                    y: 176
+                    y: 196
                     width: 191
-                    height: 23
+                    height: 28
                     text: ""
                     text_font: usp_i18n_18
                     text_color: 0xCBD5E1
                 - obj:
                     x: 245
-                    y: 181
+                    y: 201
                     width: 12
                     height: 12
                     bg_color: 0xDC3545
@@ -8217,15 +8221,15 @@ lvgl:
                 - label:
                     id: power_timeline_legend_1
                     x: 265
-                    y: 176
+                    y: 196
                     width: 191
-                    height: 23
+                    height: 28
                     text: ""
                     text_font: usp_i18n_18
                     text_color: 0xCBD5E1
                 - obj:
                     x: 470
-                    y: 181
+                    y: 201
                     width: 12
                     height: 12
                     bg_color: 0xFACC15
@@ -8236,15 +8240,15 @@ lvgl:
                 - label:
                     id: power_timeline_legend_2
                     x: 490
-                    y: 176
+                    y: 196
                     width: 191
-                    height: 23
+                    height: 28
                     text: ""
                     text_font: usp_i18n_18
                     text_color: 0xCBD5E1
                 - obj:
                     x: 695
-                    y: 181
+                    y: 201
                     width: 12
                     height: 12
                     bg_color: 0x34424E
@@ -8255,9 +8259,9 @@ lvgl:
                 - label:
                     id: power_timeline_legend_3
                     x: 715
-                    y: 176
+                    y: 196
                     width: 191
-                    height: 23
+                    height: 28
                     text: ""
                     text_font: usp_i18n_18
                     text_color: 0xCBD5E1
@@ -9841,7 +9845,7 @@ lvgl:
                     x: 24
                     y: 10
                     width: 440
-                    height: 24
+                    height: 26
                     text: "Погода надворі"
                     text_font: usp_i18n_18
                     text_color: 0x91A8B2
@@ -9850,7 +9854,7 @@ lvgl:
                     x: 24
                     y: 36
                     width: 440
-                    height: 28
+                    height: 31
                     text: "--"
                     text_font: usp_i18n_22
                     text_color: 0xF8FAFC
@@ -9879,7 +9883,7 @@ lvgl:
                     x: 24
                     y: 110
                     width: 440
-                    height: 24
+                    height: 26
                     text: "--"
                     text_font: usp_i18n_18
                     text_color: 0xF8FAFC
@@ -9889,7 +9893,7 @@ lvgl:
                     x: 24
                     y: 136
                     width: 440
-                    height: 22
+                    height: 26
                     text: "Очікування даних"
                     text_font: usp_i18n_18
                     text_color: 0xFACC15
@@ -9899,7 +9903,7 @@ lvgl:
                     x: 24
                     y: 160
                     width: 440
-                    height: 22
+                    height: 26
                     text: "Open-Meteo · CC BY 4.0"
                     text_font: usp_i18n_18
                     text_color: 0x91A8B2
@@ -9925,7 +9929,7 @@ lvgl:
                     x: 18
                     y: 14
                     width: 460
-                    height: 28
+                    height: 31
                     text: "Статус регіону"
                     text_font: usp_i18n_22
                     text_color: 0x91A8B2
@@ -9934,7 +9938,7 @@ lvgl:
                     x: 18
                     y: 50
                     width: 460
-                    height: 32
+                    height: 34
                     text: "--"
                     text_font: usp_i18n_24
                     text_color: 0xF8FAFC
@@ -9944,7 +9948,7 @@ lvgl:
                     x: 18
                     y: 86
                     width: 460
-                    height: 36
+                    height: 39
                     text: "Немає даних"
                     text_font: usp_i18n_28
                     text_color: 0xFACC15
@@ -12395,7 +12399,7 @@ script:
           };
           resize(id(dashboard_history_card), full ? 168 : 122);
           resize(id(dashboard_outage_card), full ? 170 : 124);
-          resize(id(lcd_power_lower_panel), full ? 284 : 200);
+          resize(id(lcd_power_lower_panel), full ? 284 : 236);
           resize(id(lcd_history_lower_left), full ? 284 : 200);
           resize(id(lcd_history_lower_right), full ? 284 : 200);
       - script.execute: refresh_clock_layout
@@ -15769,9 +15773,10 @@ script:
               const uint8_t lang = id(ui_language);
               const auto group = usp_power_atomic_text457::group(view, lang);
               const auto state = usp_power_atomic_text457::status(view, lang);
-              const auto summary = usp_power_atomic_text457::summary(view, lang);
+              const auto summary = usp_outage_ahead::summary(view, lang);
               const auto provider = usp_power_atomic_text457::provider(view, lang);
-              const auto updated = usp_power_atomic_text457::updated(view, lang);
+              const auto updated = usp_outage_ahead::updated(
+                  view, lang, ESPTime::timezone_offset());
               const auto now = id(panel_time).now();
               const int minute = now.is_valid() ? now.hour * 60 + now.minute : -1;
               const auto next = usp_outage_ahead::power(view, minute, lang);
