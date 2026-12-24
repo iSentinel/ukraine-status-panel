@@ -12,6 +12,7 @@ A local-first touch dashboard for the **Waveshare ESP32-S3-Touch-LCD-7B**. The p
 - Battery voltage/status UI for the board 1S Li-Po input
 - Optional SHT41/SHT45 support without blocking boot when the sensor is absent
 - Spotify authorization, playback controls and artwork pipeline
+  ([how to connect Spotify](docs/SPOTIFY_SETUP_EN.md))
 - Local history, outage timeline and room history
 - Touch-first LVGL UI with full-screen map/weather modes
 - Authenticated private Web UI and Wi-Fi provisioning

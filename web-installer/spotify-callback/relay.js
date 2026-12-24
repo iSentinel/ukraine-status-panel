@@ -1,22 +1,29 @@
-/* Static HTTPS callback. Only the non-secret readiness message uses "*". */
+/*
+ * Static HTTPS callback. Only the non-secret readiness message uses "*".
+ *
+ * The sign-in window opens here twice. Before Spotify it arrives with
+ * "#panel=…&state=…" and remembers the panel address for this one sign-in.
+ * Spotify then cuts the link between the two windows, so on the way back the
+ * remembered address is the only way to return the result to the panel.
+ */
 "use strict";
 const STATE = /^[A-Za-z0-9_-]{22}$/;
 const SAFE = /^[\x20-\x7e]*$/;
 const language = (navigator.language || "en").slice(0, 2);
 const text = {
-  en: {manualToggle:"Return manually", title:"Spotify authorization", wait:"Returning the result to your panel web page…",
+  en: {manualToggle:"Return manually", title:"Spotify authorization", opening:"Opening Spotify…", wait:"Returning the result to your panel web page…",
     invalid:"Invalid or expired return. Restart from the panel web page.",
     manual:"Copy this result into the panel web page.",
     copy:"Copy result", copied:"Result copied. Paste it into the panel web page.",
     sent:"Authorization result returned. You can close this window.",
     privacy:"No password or verification secret is stored on this page."},
-  ru: {manualToggle:"Перенести вручную", title:"Авторизация Spotify", wait:"Возвращаем результат на веб-страницу панели…",
+  ru: {manualToggle:"Перенести вручную", title:"Авторизация Spotify", opening:"Открываем Spotify…", wait:"Возвращаем результат на веб-страницу панели…",
     invalid:"Результат неверен или устарел. Начните заново на веб-странице панели.",
     manual:"Скопируйте результат и вставьте его на веб-странице панели.",
     copy:"Копировать результат", copied:"Результат скопирован. Вставьте его на странице панели.",
     sent:"Результат передан. Это окно можно закрыть.",
     privacy:"Пароль и секрет проверки на этой странице не хранятся."},
-  uk: {manualToggle:"Перенести вручну", title:"Авторизація Spotify", wait:"Повертаємо результат на вебсторінку панелі…",
+  uk: {manualToggle:"Перенести вручну", title:"Авторизація Spotify", opening:"Відкриваємо Spotify…", wait:"Повертаємо результат на вебсторінку панелі…",
     invalid:"Результат хибний або застарілий. Почніть знову на вебсторінці панелі.",
     manual:"Скопіюйте результат і вставте його на вебсторінці панелі.",
     copy:"Копіювати результат", copied:"Результат скопійовано. Вставте його на сторінці панелі.",
@@ -24,7 +31,7 @@ const text = {
     privacy:"Пароль і секрет перевірки на цій сторінці не зберігаються."}
 }[language] || null;
 const words = text || {
-  manualToggle:"Return manually", title:"Spotify authorization", wait:"Returning the authorization result…",
+  manualToggle:"Return manually", title:"Spotify authorization", opening:"Opening Spotify…", wait:"Returning the authorization result…",
   invalid:"Restart authorization from the panel web page.",
   manual:"Copy this result into the panel web page.", copy:"Copy result",
   copied:"Result copied.", sent:"Result returned. You can close this window.",
@@ -80,6 +87,29 @@ function readResult(search) {
   return code === null ? {state, error} : {state, code};
 }
 
+const HOME = "usp-spotify-panel";
+
+/** Before sign-in: remember which panel started it, then tell that panel. */
+function armReturn(hash) {
+  const params = new URLSearchParams(hash.slice(1));
+  const panel = params.get("panel"), state = params.get("state");
+  if ([...params.keys()].join() !== "panel,state" || !localOrigin(panel) ||
+      !STATE.test(state) || !window.opener || window.top !== window) return false;
+  try { sessionStorage.setItem(HOME, JSON.stringify({panel, state})); }
+  catch { return false; }
+  window.opener.postMessage({type: "usp-spotify-armed", state}, panel);
+  return true;
+}
+
+/** After sign-in: use the remembered address once, only for the same sign-in. */
+function takePanel(state) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(HOME));
+    sessionStorage.removeItem(HOME);
+    return saved && saved.state === state && localOrigin(saved.panel) ? saved.panel : null;
+  } catch { return null; }
+}
+
 const search = location.search, hash = location.hash;
 // Remove provider values before messaging, including on malformed input.
 history.replaceState(null, "", location.pathname);
@@ -110,11 +140,18 @@ function ready() {
   openerWindow.postMessage({type: "usp-spotify-relay-ready"}, "*");
 }
 function initializeReturn() {
+  if (!search && hash && armReturn(hash)) { note(words.opening); return; }
   if (!payload || window.top !== window) {
     payload = null; note(words.invalid); return;
   }
+  const panel = takePanel(payload.state);
   if (!openerWindow || openerWindow.closed) {
-    manualResult(payload); payload = null; return;
+    const result = payload; payload = null;
+    if (!panel) { manualResult(result); return; }
+    note(words.wait);
+    // The part after "#" stays in the browser and is not sent over the network.
+    location.replace(panel + "/usp/spotify/auth/#" + new URLSearchParams(result));
+    return;
   }
   note(words.wait);
   const manualButton = document.getElementById("manual-return");

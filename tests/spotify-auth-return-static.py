@@ -29,10 +29,13 @@ def main():
         (relay / "relay.js").read_text(),
         (ROOT / "firmware/webui/usp-spotify-auth-return.js").read_text(),
     ]
+    # The return page may remember only the panel address of one sign-in.
+    assert sources[0].count("sessionStorage.setItem") == 1
+    assert "JSON.stringify({panel, state})" in sources[0]
+    assert "sessionStorage" not in sources[1]
     for source in sources:
         for forbidden in (
             "localStorage",
-            "sessionStorage",
             "fetch(",
             "XMLHttpRequest",
         ):

@@ -58,6 +58,9 @@ jobs:
           cp web-installer/index.html web-installer/manifest.json web-installer/release-status.json web-installer/README.md _site/
           # The HTML imports this pinned local runtime; it must ship with Pages.
           cp -a web-installer/vendor _site/vendor
+          # Shared Spotify return page; spotify-return-page.yml publishes it before the first release.
+          mkdir -p _site/spotify-callback
+          cp web-installer/spotify-callback/index.html web-installer/spotify-callback/relay.js web-installer/spotify-callback/relay.css _site/spotify-callback/
           factory="_accepted/firmware.factory.bin"
           test -f "$factory"
           cp "$factory" _site/firmware.factory.bin

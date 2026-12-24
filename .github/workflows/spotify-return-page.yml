@@ -1,0 +1,59 @@
+name: Publish Spotify return page
+
+# Publishes only the shared Spotify return page:
+# https://isentinel.github.io/ukraine-status-panel/spotify-callback/
+# Every panel owner registers this address in their own Spotify app.
+#
+# GitHub Pages holds one site per repository. Once the firmware installer is
+# published by pages.yml, that site already contains this page, so this
+# workflow stops itself to avoid replacing the installer.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - web-installer/spotify-callback/**
+      - .github/workflows/spotify-return-page.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Skip when the installer site owns GitHub Pages
+        id: owner
+        run: |
+          # The installer is published only after hardware acceptance.
+          published=$(python3 -c 'import json; print(json.load(open("web-installer/release-status.json")).get("public_first_flash_hardware_validated") is True)')
+          echo "installer=$published" >> "$GITHUB_OUTPUT"
+          if [ "$published" = "True" ]; then
+            echo "::notice::The installer site includes this page. Run 'Publish ESP Web Tools' instead."
+          fi
+      - name: Stage the return page
+        if: steps.owner.outputs.installer != 'True'
+        run: |
+          mkdir -p _site/spotify-callback
+          cp web-installer/spotify-callback/index.html web-installer/spotify-callback/relay.js web-installer/spotify-callback/relay.css _site/spotify-callback/
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+        if: steps.owner.outputs.installer != 'True'
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: steps.owner.outputs.installer != 'True'
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        if: steps.owner.outputs.installer != 'True'
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

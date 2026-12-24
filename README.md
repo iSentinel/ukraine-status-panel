@@ -27,7 +27,7 @@ The firmware is designed to keep useful local UI available when external service
 <tr><td>🚨 <b>Ukraine alert map</b></td><td>🌦️ Weather and forecast</td></tr>
 <tr><td>⚡ <b>Shelly Pro EM-50</b></td><td>🔋 Battery voltage and status UI</td></tr>
 <tr><td>🌡️ <b>Optional SHT4x</b></td><td>📈 Room and outage history</td></tr>
-<tr><td>🎵 <b>Spotify controls</b></td><td>🖥️ Native LVGL touch interface</td></tr>
+<tr><td>🎵 <b>Spotify controls</b> (<a href="docs/SPOTIFY_SETUP_EN.md">setup</a>)</td><td>🖥️ Native LVGL touch interface</td></tr>
 <tr><td>🌐 <b>Authenticated Web UI</b></td><td>🔄 Guarded OTA and rollback policy</td></tr>
 </table>
 
