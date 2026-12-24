@@ -92,6 +92,12 @@ void cancellation() {
   f::before_perform=[&]{ live=false; };
   auto result=transport.perform(request(),output.data(),output.size(),current,&live);
   assert(result.cancelled && !result.complete && f::cleanups==1);
+  // Waiting air alerts stop a cover that is still wanted.
+  reset(); live=true; auto &waiters=esphome::usp_network::https_critical_waiters();
+  f::before_perform=[&]{ waiters.store(1); };
+  result=transport.perform(request(),output.data(),output.size(),current,&live);
+  waiters.store(0);
+  assert(result.cancelled && !result.complete && f::cleanups==1);
 }
 int main() {
 #ifdef HOST_EXPECT_NO_BUNDLE

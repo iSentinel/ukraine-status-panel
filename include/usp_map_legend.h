@@ -36,6 +36,16 @@ size_t alerts(const States &states, size_t regions) {
 }
 
 /**
+ * May the count be shown? `live` is 1 for current data, 2 for old data and
+ * 0 for none. Old data still warns about alerts, but its "no alerts" is not
+ * shown: a new alert could have started since then.
+ */
+template<class States>
+bool known(int live, const States &states, size_t regions) {
+  return live == 1 || (live == 2 && alerts(states, regions) != 0);
+}
+
+/**
  * Map title with the count. Without data there is no number to show.
  * "+" means at least one more alert whose region was not recognised.
  */

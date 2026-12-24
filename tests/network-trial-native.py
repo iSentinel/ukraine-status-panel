@@ -63,6 +63,7 @@ def check_profile() -> None:
     address = script(text, "apply_network_ip_profile", "check_static_gateway")
     assert "usp_network_trial::plausible(" in address
     assert "script.execute: check_static_gateway" in address
+    assert "id(web_network_ssid).state == in_use" in text
     check = text[text.index("  - id: check_static_gateway\n"):]
     assert "esp_netif_dhcpc_start(" in check[:3500]
 

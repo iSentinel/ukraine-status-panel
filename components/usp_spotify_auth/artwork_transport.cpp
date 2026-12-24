@@ -22,7 +22,10 @@ esp_err_t receive(esp_http_client_event_t *event) {
   auto &state = *static_cast<Receiver *>(event->user_data);
   if (uint32_t(millis() - state.started) >= usp_spotify_artwork_http::DEADLINE)
     return ESP_FAIL;
-  if (state.current && !state.current(state.owner)) {
+  // A cover may take seconds; air alerts must not wait for it.
+  const bool alerts_wait = usp_network::https_critical_waiters().load(
+      std::memory_order_acquire) != 0;
+  if (alerts_wait || (state.current && !state.current(state.owner))) {
     state.cancelled = true;
     return ESP_FAIL;
   }

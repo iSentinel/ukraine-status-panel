@@ -14884,6 +14884,16 @@ script:
       # Template select/text restore completes during setup. Delay the IP-only
       # restore until the connected STA is stable, then touch only the netif.
       - delay: 1500ms
+      # A name left from an earlier try would send the next "Apply" to that
+      # network, even when only the address was meant to change.
+      - lambda: |-
+          auto *wifi = ::esphome::wifi::global_wifi_component;
+          if (wifi == nullptr || !wifi->is_connected()) return;
+          const std::string in_use(wifi->get_sta().get_ssid());
+          if (in_use.empty() || id(web_network_ssid).state == in_use) return;
+          auto call = id(web_network_ssid).make_call();
+          call.set_value(in_use);
+          call.perform();
       - if:
           condition:
             lambda: return id(web_network_mode).current_option() == "Static";
@@ -15830,7 +15840,7 @@ script:
       # LVGL refresh period or suspending unrelated screen frames.
       - if:
           condition:
-            lambda: 'return id(alert_render_mode) == 1;'
+            lambda: 'return id(alert_render_mode) == 1 && id(alert_render_dirty_mask) == 0;'
           then:
             - lvgl.label.update:
                 id: alert_mock_state_label
@@ -16156,7 +16166,10 @@ script:
           id(alert_pending_mode) = mode;
           id(alert_live_state) = missing ? 0 : 2;
           id(alert_pending_reason) = "all-alert-sources-unavailable";
-          if (missing) for (size_t i = 0; i < 25; ++i) id(alert_pending_states)[i] = 0;
+          // An old "no alert" is not confirmed any more, so it turns grey.
+          // A known alert stays on the map until the data is too old.
+          for (size_t i = 0; i < 25; ++i)
+            if (missing || id(alert_pending_states)[i] == 1) id(alert_pending_states)[i] = 0;
           if (changed) {
             ESP_LOGW("usp.alert.source", "SOURCE_SELECT source=0 state=%s", missing ? "NO_DATA" : "STALE");
             id(alert_render_worker).execute();
@@ -17189,6 +17202,8 @@ script:
               const uint8_t state = id(alert_render_states)[index];
               if (state != 0 && state != 1) ++count;
             }
+            if (!usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25))
+              return std::string("--");
             // "+" means at least one more alert in an unrecognised region.
             return std::to_string(count) +
                 (usp_alert_source::policy().partial() ? "+" : "");
@@ -17196,6 +17211,7 @@ script:
           condition:
             lambda: |-
               if (usp_alert_source::policy().partial()) return false;
+              if (id(alert_live_state) != 1) return false;
               for (size_t index = 0; index < 25; ++index) {
                 const uint8_t state = id(alert_render_states)[index];
                 if (state != 0 && state != 1) return false;
@@ -17211,6 +17227,14 @@ script:
                 id: dashboard_alert_count_label
                 bg_color: 0x3B1820
                 text_color: 0xF87171
+      - if:
+          condition:
+            lambda: 'return !usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25);'
+          then:
+            - lvgl.label.update:
+                id: dashboard_alert_count_label
+                bg_color: 0x3A3012
+                text_color: 0xFACC15
       - script.execute: refresh_map_titles
       # DESIGN_E4_BEGIN: alert-list
       - lambda: |-
@@ -17557,6 +17581,8 @@ script:
             }
             const uint8_t level = id(neptun_client).region_alert_level(
                 id(ui_selected_region_id));
+            // An old "no alert" says nothing about now.
+            if (level == 0U && id(neptun_client).alerts_stale()) return std::string("--");
             const bool cached = id(neptun_client).alerts_stale()
                 || !id(neptun_client).alerts_last_fetch_ok();
             std::string value;
@@ -17875,7 +17901,7 @@ script:
             - lvgl.label.update:
                 id: fullscreen_map_title_label
                 text: !lambda |-
-                  return usp_map_legend::title("Мапа", id(alert_live_state) != 0,
+                  return usp_map_legend::title("Мапа", usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.label.update:
@@ -17909,7 +17935,7 @@ script:
             - lvgl.label.update:
                 id: fullscreen_map_title_label
                 text: !lambda |-
-                  return usp_map_legend::title("Карта", id(alert_live_state) != 0,
+                  return usp_map_legend::title("Карта", usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.label.update:
@@ -17943,7 +17969,7 @@ script:
             - lvgl.label.update:
                 id: fullscreen_map_title_label
                 text: !lambda |-
-                  return usp_map_legend::title("Map", id(alert_live_state) != 0,
+                  return usp_map_legend::title("Map", usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.label.update:
@@ -18434,7 +18460,7 @@ script:
                 text: !lambda |-
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
-                      id(alert_live_state) != 0,
+                      usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.button.update:
@@ -18577,7 +18603,7 @@ script:
                 text: !lambda |-
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
-                      id(alert_live_state) != 0,
+                      usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.button.update:
@@ -18720,7 +18746,7 @@ script:
                 text: !lambda |-
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
-                      id(alert_live_state) != 0,
+                      usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                       usp_map_legend::alerts(id(alert_render_states), 25),
                       usp_alert_source::policy().partial());
             - lvgl.button.update:
@@ -18832,7 +18858,7 @@ script:
                       text: !lambda |-
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
-                            id(alert_live_state) != 0,
+                            usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                             usp_map_legend::alerts(id(alert_render_states), 25),
                             usp_alert_source::policy().partial());
                   - lvgl.label.update:
@@ -18892,7 +18918,7 @@ script:
                       text: !lambda |-
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
-                            id(alert_live_state) != 0,
+                            usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                             usp_map_legend::alerts(id(alert_render_states), 25),
                             usp_alert_source::policy().partial());
                   - lvgl.label.update:
@@ -18952,7 +18978,7 @@ script:
                       text: !lambda |-
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
-                            id(alert_live_state) != 0,
+                            usp_map_legend::known(id(alert_live_state), id(alert_render_states), 25),
                             usp_map_legend::alerts(id(alert_render_states), 25),
                             usp_alert_source::policy().partial());
                   - lvgl.label.update:
@@ -19094,7 +19120,8 @@ script:
       - lambda: |-
           const unsigned lang = id(ui_language) < 3 ? id(ui_language) : 0;
           const char *full[] = {"Мапа", "Карта", "Map"};
-          const bool have_data = id(alert_live_state) != 0;
+          const bool have_data = usp_map_legend::known(
+              id(alert_live_state), id(alert_render_states), 25);
           const size_t count = usp_map_legend::alerts(id(alert_render_states), 25);
           const auto home = usp_map_legend::title(
               usp_home_page_text::label(lang, usp_home_page_text::Label::MAP_TITLE).c_str(),

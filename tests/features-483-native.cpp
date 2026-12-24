@@ -113,6 +113,11 @@ static void phases() {
 static void legend() {
   const int states[5] = {0, 1, 4, 2, 64};
   CHECK(usp_map_legend::alerts(states, 5) == 3);
+  const int calm[3] = {1, 1, 0};
+  CHECK(usp_map_legend::known(1, calm, 3));
+  CHECK(!usp_map_legend::known(2, calm, 3));  // old "no alerts" is not shown
+  CHECK(usp_map_legend::known(2, states, 5));  // an old alert still warns
+  CHECK(!usp_map_legend::known(0, states, 5));
   CHECK(usp_map_legend::title("Мапа", true, 3) == "Мапа: 3");
   CHECK(usp_map_legend::title("Мапа", true, 0) == "Мапа: 0");
   CHECK(usp_map_legend::title("Мапа", false, 0) == "Мапа");
