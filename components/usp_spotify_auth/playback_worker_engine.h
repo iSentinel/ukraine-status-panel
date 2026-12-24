@@ -10,7 +10,8 @@
 namespace usp_spotify_playback_worker {
 
 constexpr uint32_t PLAYING_POLL_MS = 5000;
-constexpr uint32_t PAUSED_POLL_MS = 30000;
+// As often as while playing: buttons turn grey when the facts are 10 s old.
+constexpr uint32_t PAUSED_POLL_MS = 5000;
 constexpr uint32_t IDLE_POLL_MS = 60000;
 constexpr uint32_t RETRY_MS = 30000;
 constexpr uint32_t NO_TRANSPORT_RETRY_MS = 500;

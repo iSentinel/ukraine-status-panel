@@ -123,7 +123,7 @@ void paused_and_idle_cadence() {
   transport.bodies = {"{paused}", "", ""};
   worker.step(bridge, "access_B", transport, parser, clock);
   assert(transport.calls == 1);
-  clock.now_ms += 29999;
+  clock.now_ms += 4999;
   worker.step(bridge, "access_B", transport, parser, clock);
   assert(transport.calls == 1);
   clock.now_ms += 1;
@@ -159,6 +159,6 @@ int main() {
   playing_and_statuses();
   paused_and_idle_cadence();
   wrap_and_malformed();
-  std::cout << "SPOTIFY_PLAYBACK_WORKER_NATIVE=PASS adaptive5_30_60 429 401 403 "
+  std::cout << "SPOTIFY_PLAYBACK_WORKER_NATIVE=PASS adaptive5_5_60 429 401 403 "
                "5xx generation_clear wrap malformed no_network\n";
 }

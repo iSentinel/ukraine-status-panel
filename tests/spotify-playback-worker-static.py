@@ -10,7 +10,7 @@ token = (ROOT / "components/usp_spotify_auth/token_worker_engine.h").read_text()
 transport = (ROOT / "components/usp_spotify_auth/playback_transport.cpp").read_text()
 for contract in (
     "PLAYING_POLL_MS = 5000",
-    "PAUSED_POLL_MS = 30000",
+    "PAUSED_POLL_MS = 5000",
     "IDLE_POLL_MS = 60000",
     "state.snapshot.is_playing",
     "BODY_BYTES = 32768",
@@ -37,6 +37,6 @@ copy_block = auth[start:auth.index("/** Shutdown", start)]
 assert "access(" not in copy_block
 assert "refresh" not in copy_block and "token" not in copy_block.lower()
 print(
-    "SPOTIFY_PLAYBACK_WORKER_STATIC=PASS adaptive5_30_60 generation "
+    "SPOTIFY_PLAYBACK_WORKER_STATIC=PASS adaptive5_5_60 generation "
     "401_reauth bounded_snapshot token_private GET_only no_control"
 )

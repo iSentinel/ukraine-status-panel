@@ -3,6 +3,9 @@
 #include "playback_worker_engine.h"
 
 namespace usp_spotify_controls {
+/** Two polls fit into the time facts stay fresh, so buttons do not turn grey between them. */
+static_assert(2*usp_spotify_playback_worker::PLAYING_POLL_MS<=FACTS_TTL_MS &&
+              2*usp_spotify_playback_worker::PAUSED_POLL_MS<=FACTS_TTL_MS);
 /** Only current, ordinary track/episode snapshots may permit command buttons. */
 inline Facts playback_facts(const usp_spotify_playback_worker::PlaybackState &state) {
   const auto &snapshot=state.snapshot;
