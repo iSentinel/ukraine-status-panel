@@ -134,8 +134,11 @@ namespace lists = usp_spotify_library_lists;
 template <class Parser>
 bool parse_json(const char *json, Parser parser, lists::List *out) {
   JsonDocument document;
-  if (deserializeJson(document, json) != DeserializationError::Ok) return false;
-  return parser(document.as<JsonObjectConst>(), out);
+  const auto filter = lists::answer_filter();  // the same as on the panel
+  if (deserializeJson(document, json, DeserializationOption::Filter(filter)) !=
+      DeserializationError::Ok) return false;
+  static lists::CoverUrls covers;
+  return parser(document.as<JsonObjectConst>(), out, &covers);
 }
 
 void list_parsing() {
@@ -222,7 +225,7 @@ void play_and_list_requests() {
   char body[256]{};
   const struct { lists::Kind kind; const char *url; } reads[] = {
       {lists::Kind::PLAYLISTS, "https://api.spotify.com/v1/me/playlists?limit=8"},
-      {lists::Kind::RECENT, "https://api.spotify.com/v1/me/player/recently-played?limit=30"}};
+      {lists::Kind::RECENT, "https://api.spotify.com/v1/me/player/recently-played?limit=20"}};
   for (const auto &read : reads) {
     http_fixture::reset();
     http_fixture::split_spotify = true;
@@ -236,12 +239,14 @@ void play_and_list_requests() {
 void playback_keeps_track_uri() {
   const char *json = R"({"is_playing":true,"progress_ms":1,"device":null,"item":{
       "type":"track","name":"Song","duration_ms":1000,"uri":"spotify:track:4uLU6hMCjMI75M1A2tKUQC",
-      "album":{"name":"Album","images":[]},"artists":[{"name":"Band"}]}})";
+      "album":{"name":"Album","images":[]},"artists":[{"name":"Band"}]},
+      "context":{"type":"playlist","uri":"spotify:playlist:37i9dQZF1DX0"}})";
   JsonDocument document;
   assert(deserializeJson(document, json) == DeserializationError::Ok);
   usp_spotify_playback::PlaybackSnapshot snapshot{};
   const bool parsed = usp_spotify_playback::parse_playback(document.as<JsonObjectConst>(), &snapshot);
   assert(parsed && std::string(snapshot.item_uri.data()) == TRACK);
+  assert(std::string(snapshot.playlist_uri.data()) == "spotify:playlist:37i9dQZF1DX0");
   usp_spotify_playback::PlaybackSnapshot other{};
   usp_spotify_playback::detail::copy_track_uri(JsonVariantConst(), &other);
   assert(other.item_uri[0] == 0);

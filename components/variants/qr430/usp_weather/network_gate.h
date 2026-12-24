@@ -46,6 +46,13 @@ inline std::atomic<uint32_t> &https_critical_waiters() {
   return waiters;
 }
 
+/// When alert traffic last gave up waiting; 0 = never. Clients that send many
+/// requests in a row use it to pause and let the next alert update through.
+inline std::atomic<uint32_t> &https_critical_missed_ms() {
+  static std::atomic<uint32_t> missed{0};
+  return missed;
+}
+
 class HttpsTransaction final {
  public:
   explicit HttpsTransaction(
@@ -116,6 +123,7 @@ class HttpsTransaction final {
       https_critical_waiters().fetch_sub(1, std::memory_order_acq_rel);
     }
     if (!this->acquired_) {
+      if (critical) https_critical_missed_ms().store(millis(), std::memory_order_release);
       ESP_LOGW(
           HTTPS_GATE_TAG,
           "HTTPS_GATE_TIMEOUT owner=%s wait_ms=%lu priority=%u",

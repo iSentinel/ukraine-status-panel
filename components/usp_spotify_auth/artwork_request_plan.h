@@ -7,14 +7,26 @@
 
 namespace usp_spotify_artwork {
 constexpr size_t MAX_URL = 256;
-/** Allow only the documented Spotify image origin and a simple image key.
+/** Addresses Spotify uses for covers: albums and most playlists, playlists
+ * whose cover is made of four albums, and covers uploaded by users.
+ */
+inline constexpr std::string_view IMAGE_PREFIXES[] = {
+    "https://i.scdn.co/image/",
+    "https://mosaic.scdn.co/60/",
+    "https://mosaic.scdn.co/300/",
+    "https://mosaic.scdn.co/640/",
+    "https://image-cdn-ak.spotifycdn.com/image/",
+    "https://image-cdn-fa.spotifycdn.com/image/",
+};
+/** Allow only the known Spotify image origins and a simple image key.
  * Unknown origins keep the placeholder. This is not a general URL parser.
  * The future transport must also disable redirects and authorization headers.
  */
 inline bool allowed_url(std::string_view url) {
-  constexpr std::string_view prefix = "https://i.scdn.co/image/";
-  if (url.size() <= prefix.size() || url.size() > MAX_URL ||
-      url.substr(0, prefix.size()) != prefix) return false;
+  std::string_view prefix;
+  for (const auto known : IMAGE_PREFIXES)
+    if (url.substr(0, known.size()) == known) prefix = known;
+  if (prefix.empty() || url.size() <= prefix.size() || url.size() > MAX_URL) return false;
   for (char ch : url.substr(prefix.size())) {
     if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
           (ch >= '0' && ch <= '9'))) return false;

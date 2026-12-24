@@ -1,4 +1,4 @@
-# One row of a Spotify list window: the queue, the library or the devices.
+# One row of a Spotify list window: the queue or the devices.
 # Every row looks the same; only its number and position change.
 #
 # Variables:

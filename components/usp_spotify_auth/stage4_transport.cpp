@@ -80,7 +80,7 @@ Stage4HttpResult IdfStage4Transport::library_list(usp_spotify_library_lists::Kin
       std::snprintf(url.data(),url.size(),"https://api.spotify.com/v1/me/player/recently-played?limit=%u",usp_spotify_library_lists::RECENT_LIMIT):
       std::snprintf(url.data(),url.size(),"https://api.spotify.com/v1/me/playlists?limit=%u",usp_spotify_library_lists::PLAYLIST_LIMIT);
   if(n<=0||size_t(n)>=url.size())return {};
-  return get(url.data(),token,body,capacity,STAGE4_QUEUE_BODY);
+  return get(url.data(),token,body,capacity,STAGE4_LIST_BODY);
 }
 Stage4HttpResult IdfStage4Transport::play(const usp_spotify_queue::AddRequest&r,std::string_view token,QueueCurrent current,void*ctx){
   constexpr uint32_t ttl=usp_spotify_queue::REQUEST_TTL_MS;

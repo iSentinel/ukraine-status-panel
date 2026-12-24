@@ -33,6 +33,7 @@ struct PlaybackSnapshot {
   std::array<char, MAX_DEVICE_TYPE + 1> device_type{};
   std::array<char, MAX_IMAGE_URL + 1> image_url{};
   std::array<char, MAX_ITEM_URI + 1> item_uri{};  // empty unless a track
+  std::array<char, MAX_ITEM_URI + 1> playlist_uri{};  // empty unless a playlist is playing
   uint32_t progress_ms{0};
   uint32_t duration_ms{0};
   uint64_t media_key{0};
@@ -297,10 +298,11 @@ inline bool parse_artists(JsonArrayConst artists, PlaybackSnapshot *out) {
   return found;
 }
 
-/// Keep the track address when it has the expected form; otherwise leave it
-/// empty. A missing address does not make the rest of the answer invalid.
-inline void copy_track_uri(JsonVariantConst value, PlaybackSnapshot *out) {
-  constexpr std::string_view prefix = "spotify:track:";
+/// Keep an address that starts with `prefix` and has the expected form;
+/// otherwise leave it empty. A missing address does not make the rest of the
+/// answer invalid.
+inline void copy_uri(JsonVariantConst value, std::string_view prefix,
+                     std::array<char, MAX_ITEM_URI + 1> *out) {
   std::string_view uri;
   if (!text(value, &uri) || uri.size() <= prefix.size() || uri.size() > MAX_ITEM_URI ||
       uri.substr(0, prefix.size()) != prefix) return;
@@ -309,7 +311,12 @@ inline void copy_track_uri(JsonVariantConst value, PlaybackSnapshot *out) {
         (ch >= 'a' && ch <= 'z');
     if (!letter_or_digit) return;
   }
-  std::memcpy(out->item_uri.data(), uri.data(), uri.size());
+  std::memcpy(out->data(), uri.data(), uri.size());
+}
+
+/// Address of the playing track.
+inline void copy_track_uri(JsonVariantConst value, PlaybackSnapshot *out) {
+  copy_uri(value, "spotify:track:", &out->item_uri);
 }
 
 inline bool parse_track(JsonObjectConst item, PlaybackSnapshot *out) {
@@ -373,6 +380,7 @@ inline bool parse_playback(JsonObjectConst root, PlaybackSnapshot *output) {
   next.control_actions_known=actions.known;
   if (!detail::advanced_state(root,&next)) return false;
   detail::advanced_actions(root["actions"],&next);
+  detail::copy_uri(root["context"]["uri"], "spotify:playlist:", &next.playlist_uri);
   next.valid = true;
   *output = next;
   return true;

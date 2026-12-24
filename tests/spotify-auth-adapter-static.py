@@ -74,7 +74,7 @@ def main():
     assert "#ifdef USE_WEBSERVER_AUTH" in source
     assert "ALLOC_EXTERNAL" in source and "std::try_to_lock" in source
     assert "std::atomic<bool> registered_" in header
-    assert "sizeof(SpotifyAuthApi) <= 4096" in header
+    assert "sizeof(SpotifyAuthApi) <= 4160" in header
     assert "esp_http_client" not in source and "preferences" not in source
     assert "query_not_allowed" in source and "no-store" in source
     assert "application_accepts_(form)" in source

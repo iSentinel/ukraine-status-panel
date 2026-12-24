@@ -16,6 +16,7 @@
 #include "control_coordinator.h"
 #include "stage4_coordinator.h"
 #include "stage4_state.h"
+#include "library_covers.h"
 #include "session_vault_idf.h"
 #include "session_coordinator.h"
 #include "freertos/FreeRTOS.h"
@@ -94,6 +95,10 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   bool request_library_refresh(usp_spotify_library_lists::Kind kind);
   /** Copy the last list the worker read; never waits for the worker. */
   bool copy_library_list(usp_spotify_library_lists::List *output,uint32_t *updated_at=nullptr);
+  /** Screen task: hand over the next loaded library cover, if there is one. */
+  template<class Consumer> bool take_library_cover(Consumer consumer) {
+    return this->library_covers_ && this->library_covers_->take(consumer);
+  }
   /** Play one playlist or track from the library window on the active device. */
   bool request_play(std::string_view uri);
   bool copy_devices(usp_spotify_devices::Catalog *output,uint32_t *catalog_revision=nullptr,
@@ -122,6 +127,7 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   static bool mode_current_(void *, const usp_spotify_modes::Request &);
   static bool queue_current_(void *, const usp_spotify_queue::AddRequest &);
   static bool library_current_(void *, const usp_spotify_library::ChangeRequest &);
+  static bool library_covers_current_(void *);
   static bool play_current_(void *, const usp_spotify_queue::AddRequest &);
   bool redirect_configured_() const;
   bool client_configured_() const;
@@ -150,6 +156,7 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   RAMUniquePtr<usp_spotify_stage4_binding::SharedState> stage4_state_;
   RAMUniquePtr<usp_spotify_stage4_binding::ReadWorkspace> stage4_workspace_;
   RAMUniquePtr<char[]> stage4_body_;
+  RAMUniquePtr<usp_spotify_library_covers::Loader> library_covers_;
   std::atomic<bool> devices_refresh_requested_{false},queue_refresh_requested_{false};
   // Library list to read: 0 none, 1 playlists, 2 recently played.
   std::atomic<uint8_t> library_refresh_requested_{0};
@@ -185,5 +192,5 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   RAMUniquePtr<usp_spotify_playback_worker::Worker> playback_context_;
   usp_spotify_playback_worker::PlaybackState playback_state_{};
 };
-static_assert(sizeof(SpotifyAuthApi) <= 4096, "Auth adapter object must stay bounded");
+static_assert(sizeof(SpotifyAuthApi) <= 4160, "Auth adapter object must stay bounded");
 }  // namespace esphome::usp_spotify_auth

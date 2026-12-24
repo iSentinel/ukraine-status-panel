@@ -825,6 +825,13 @@ usp_spotify_auth:
     id(spotify_auth_api).present_artwork([&](const usp_spotify_artwork_cache::Picture *picture) {
       return artwork.apply(id(spotify_art_placeholder_label),picture);
     });
+    // Covers of the Library window are taken only while it is open.
+    auto *library = usp_spotify_library_modal::runtime();
+    if (library == nullptr || lv_obj_has_flag(id(spotify_library_modal), LV_OBJ_FLAG_HIDDEN)) return;
+    if (id(spotify_auth_api).take_library_cover([&](const usp_spotify_library_covers::Picture &picture) {
+          usp_spotify_library_modal::store_cover(&library->pictures, picture);
+        }))
+      id(refresh_spotify_library_modal).execute();
 # WEB_RUNTIME_END: spotify-auth-api
 
 usp_alarm:
@@ -2550,6 +2557,10 @@ font:
       - "АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ"
       - "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
       - "ЁёЪъЫыЭэ"
+      # Signs and letters that are common in names of songs and playlists.
+      - '&|_@*"=$~…©®'
+      - "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ"
+      - "ĄąĆćĘęŁłŃńŚśŹźŻżČčĎďĚěŇňŘřŠšŤťŮůŽžĞğİıŞşŐőŰűŒœ"
     extras:
       - file: "gfonts://Noto Sans Symbols 2"
         glyphs:
@@ -2574,6 +2585,10 @@ font:
       - "АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ"
       - "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
       - "ЁёЪъЫыЭэ"
+      # Signs and letters that are common in names of songs and playlists.
+      - '&|_@*"=$~…©®'
+      - "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ"
+      - "ĄąĆćĘęŁłŃńŚśŹźŻżČčĎďĚěŇňŘřŠšŤťŮůŽžĞğİıŞşŐőŰűŒœ"
   - file: "gfonts://Noto Sans"
     id: usp_i18n_24
     size: 24
@@ -4351,7 +4366,7 @@ lvgl:
             width: 1024
             height: 600
             bg_color: 0x07111F
-            bg_opa: 98%
+            bg_opa: COVER
             border_width: 0
             pad_all: 0
             clickable: true
@@ -4407,7 +4422,7 @@ lvgl:
                   id: spotify_library_close
                   x: 840
                   y: 16
-                  width: 120
+                  width: 152
                   height: 56
                   bg_color: 0x16263A
                   text: "Close"
@@ -4416,26 +4431,24 @@ lvgl:
                     - script.execute: close_spotify_library_modal
               - obj:
                   id: spotify_library_list
-                  x: 72
-                  y: 112
-                  width: 880
-                  height: 440
-                  pad_all: 8
-                  radius: 12
-                  border_width: 1
-                  border_color: 0x263D57
-                  bg_color: 0x0C1828
-                  scrollable: true
+                  x: 32
+                  y: 108
+                  width: 960
+                  height: 468
+                  pad_all: 0
+                  border_width: 0
+                  bg_opa: TRANSP
+                  scrollable: false
                   widgets:
-                  # Library rows: one template, only the row number changes.
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 0}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 1}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 2}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 3}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 4}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 5}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 6}}
-                  - !include {file: widgets/spotify_list_row.yaml, vars: {list: spotify_library, action: spotify_library_play, index: 7}}
+                  # Library cards: one template, only the card number changes.
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 0}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 1}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 2}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 3}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 4}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 5}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 6}}
+                  - !include {file: widgets/spotify_library_card.yaml, vars: {index: 7}}
         # WEB_RUNTIME_END: spotify-library-modal
         - obj:
             id: alarm_notification
@@ -14020,6 +14033,12 @@ script:
           if (state == nullptr || lv_obj_has_flag(id(spotify_library_modal), LV_OBJ_FLAG_HIDDEN)) return;
           uint32_t updated_at = 0;
           if (!id(spotify_auth_api).copy_library_list(&state->list, &updated_at)) return;
+          usp_spotify_playback_worker::PlaybackState playback{};
+          if (!id(spotify_auth_api).copy_playback(&playback)) return;
+          const bool sounds = playback.snapshot.valid && playback.snapshot.is_playing;
+          const usp_spotify_library_modal::Playing playing{
+              sounds ? playback.snapshot.item_uri.data() : "",
+              sounds ? playback.snapshot.playlist_uri.data() : ""};
           const usp_spotify_library_modal::Widgets widgets{
               id(spotify_library_title), id(spotify_library_status),
               id(spotify_library_tab_playlists), id(spotify_library_tab_recent),
@@ -14029,7 +14048,7 @@ script:
                id(spotify_library_row_6), id(spotify_library_row_7)}};
           usp_spotify_library_modal::present(state, widgets,
               static_cast<usp_spotify_library_lists::Kind>(id(spotify_library_kind)),
-              updated_at, millis(), id(ui_language));
+              updated_at, playing, millis(), id(ui_language));
 
   # A tap on a row: play that playlist or track on the active device.
   - id: spotify_library_play

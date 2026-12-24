@@ -5,6 +5,7 @@
 #include "token_transport.h"
 #include "playback_transport.h"
 #include "artwork_transport.h"
+#include "esphome/components/usp_weather/network_gate.h"
 #include "artwork_decoder.h"
 #include "control_playback.h"
 #include "control_transport.h"
@@ -701,13 +702,17 @@ bool SpotifyAuthApi::setup_stage4_() {
       ExternalRAMAllocator<usp_spotify_stage4_binding::SharedState>::ALLOC_EXTERNAL);
   this->stage4_state_=stage4_state_allocator.make_unique();
   ExternalRAMAllocator<char> stage4_body_allocator(ExternalRAMAllocator<char>::ALLOC_EXTERNAL);
-  this->stage4_body_=stage4_body_allocator.make_unique_array_for_overwrite(STAGE4_QUEUE_BODY);
+  this->stage4_body_=stage4_body_allocator.make_unique_array_for_overwrite(STAGE4_LIST_BODY);
   ExternalRAMAllocator<usp_spotify_stage4_binding::ReadWorkspace> scratch_allocator(
       ExternalRAMAllocator<usp_spotify_stage4_binding::ReadWorkspace>::ALLOC_EXTERNAL);
   this->stage4_workspace_=scratch_allocator.make_unique();
-  if (!this->stage4_coordinator_ || !this->stage4_state_ || !this->stage4_body_ || !this->stage4_workspace_) {
+  ExternalRAMAllocator<usp_spotify_library_covers::Loader> covers_allocator(
+      ExternalRAMAllocator<usp_spotify_library_covers::Loader>::ALLOC_EXTERNAL);
+  this->library_covers_=covers_allocator.make_unique();
+  if (!this->stage4_coordinator_ || !this->stage4_state_ || !this->stage4_body_ || !this->stage4_workspace_ ||
+      !this->library_covers_) {
     this->stage4_body_.reset();this->stage4_state_.reset();this->stage4_coordinator_.reset();
-    this->stage4_workspace_.reset();return false;
+    this->stage4_workspace_.reset();this->library_covers_.reset();return false;
   }
   return true;
 }
@@ -738,6 +743,7 @@ bool SpotifyAuthApi::start_worker_() {
     this->worker_running_.store(false, std::memory_order_release);
     this->stage4_body_.reset();
     this->stage4_workspace_.reset();
+    this->library_covers_.reset();
     this->stage4_state_.reset();
     this->stage4_coordinator_.reset();
     this->playback_context_.reset();
@@ -812,15 +818,17 @@ bool parse_queue_body(const char *body,size_t size,usp_spotify_queue::Queue *out
 }
 
 bool parse_library_body(usp_spotify_library_lists::Kind kind,const char *body,size_t size,
-                        usp_spotify_library_lists::List *output) {
+                        usp_spotify_library_lists::List *output,
+                        usp_spotify_library_lists::CoverUrls *covers) {
   if(!body||!size||!output)return false;
   PlaybackJsonAllocator allocator;JsonDocument document(&allocator);
-  const auto error=deserializeJson(document,body,size);
+  const auto filter=usp_spotify_library_lists::answer_filter();
+  const auto error=deserializeJson(document,body,size,DeserializationOption::Filter(filter));
   if(error!=DeserializationError::Ok||document.overflowed()||!document.is<JsonObject>())return false;
   const auto root=document.as<JsonObjectConst>();
   return kind==usp_spotify_library_lists::Kind::RECENT?
-      usp_spotify_library_lists::parse_recent(root,output):
-      usp_spotify_library_lists::parse_playlists(root,output);
+      usp_spotify_library_lists::parse_recent(root,output,covers):
+      usp_spotify_library_lists::parse_playlists(root,output,covers);
 }
 
 /** Playlists need playlist-read-private; recent plays need user-read-recently-played. */
@@ -1020,6 +1028,24 @@ void SpotifyAuthApi::poll_queue_(uint32_t generation,std::string_view token,std:
     this->worker_context_->force_reauth(this->session_persistence_ready_?&this->session_persistence_:nullptr);
 }
 
+/** Air alerts go first: true while they wait for the network or just missed their turn. */
+static bool alerts_need_network() {
+  constexpr uint32_t pause_ms=6000;
+  const uint32_t missed=usp_network::https_critical_missed_ms().load(std::memory_order_acquire);
+  return usp_network::https_critical_waiters().load(std::memory_order_acquire)!=0||
+      (missed!=0&&uint32_t(millis()-missed)<pause_ms);
+}
+
+/** Covers wait for alerts, pressed buttons and list changes, and stop after sign-out. */
+bool SpotifyAuthApi::library_covers_current_(void *owner) {
+  auto *self=static_cast<SpotifyAuthApi *>(owner);
+  if(alerts_need_network())return false;
+  return !self->stop_worker_.load(std::memory_order_acquire)&&
+      self->worker_context_->current(self->generation())&&
+      self->library_refresh_requested_.load(std::memory_order_acquire)==0&&
+      self->stage4_coordinator_->family()==usp_spotify_stage4_binding::Family::NONE;
+}
+
 /** Read one library list into worker scratch, then publish it for the LCD. */
 void SpotifyAuthApi::poll_library_list_(uint32_t generation,std::string_view token,std::string_view scope,
                                         usp_spotify_library_lists::Kind kind) {
@@ -1027,15 +1053,24 @@ void SpotifyAuthApi::poll_library_list_(uint32_t generation,std::string_view tok
   const bool allowed=has_library_list_scope(kind,scope);
   IdfStage4Transport transport;Stage4HttpResult response{};
   if(allowed&&this->stage4_coordinator_->api_ready(millis()))
-    response=transport.library_list(kind,token,this->stage4_body_.get(),STAGE4_QUEUE_BODY);
+    response=transport.library_list(kind,token,this->stage4_body_.get(),STAGE4_LIST_BODY);
   this->stage4_coordinator_->provider_response(response.status,response.attempted,
       response.retry_known,response.retry_excessive,response.retry_seconds,millis());
   const bool parsed=response.attempted&&response.complete&&response.status==200&&
-      parse_library_body(kind,this->stage4_body_.get(),response.size,&list);
-  usp_spotify_pkce::zeroize(this->stage4_body_.get(),STAGE4_QUEUE_BODY);
+      parse_library_body(kind,this->stage4_body_.get(),response.size,&list,this->library_covers_->urls());
+  usp_spotify_pkce::zeroize(this->stage4_body_.get(),STAGE4_LIST_BODY);
+  if(allowed&&!response.attempted) {
+    // The network was busy (alerts go first): keep "Loading" and ask again soon.
+    uint8_t none=0;
+    this->library_refresh_requested_.compare_exchange_strong(none,uint8_t(kind)+1U,std::memory_order_acq_rel);
+    return;
+  }
+  ESP_LOGI(TAG,"Library list %u: status=%d size=%u rows=%u",unsigned(kind),response.status,
+           unsigned(response.size),unsigned(parsed?list.count:0));
   if(!parsed)list.clear();
   list.kind=kind;
   list.needs_sign_in=!allowed;
+  this->library_covers_->select(list);
   {
     std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
     if(lock.owns_lock()&&generation==this->generation()) {
@@ -1133,6 +1168,7 @@ void SpotifyAuthApi::worker_entry_(void *argument) {
       self->sync_controls_();
     }
     self->artwork_cache_.step(artwork_transport,artwork_decoder,clock);
+    self->library_covers_->step(artwork_transport,artwork_decoder,library_covers_current_,self);
     vTaskDelay(pdMS_TO_TICKS(250));
   }
   self->playback_context_->clear();

@@ -4,3 +4,4 @@ template<typename... Args> inline void host_log(Args&&...) {}
 #define YESNO(value) ((value)?"YES":"NO")
 
 #define ESP_LOGW(...) do {} while(false)
+#define ESP_LOGI(...) do {} while(false)

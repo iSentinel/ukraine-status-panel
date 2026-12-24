@@ -65,6 +65,7 @@ def main() -> None:
         "spotify-stage4-queue-policy-native.cpp",
         "spotify-stage4-coordinator-native.cpp",
         "spotify-stage4-playback-extended-native.cpp",
+        "spotify-library-covers-native.cpp",
     ):
         compile_run(source)
     for source in (
