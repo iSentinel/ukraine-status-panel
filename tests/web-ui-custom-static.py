@@ -40,7 +40,9 @@ def main() -> int:
     for needle in required_web:
         require(needle in web, f"Web config missing: {needle.strip()}")
 
-    require(CSS_PATH.stat().st_size <= 8192, "custom CSS exceeds 8 KiB source budget")
+    # 9 KiB: the Classic page (about 8 KiB) plus the colours of the Glass
+    # and Tiles panel themes (owner request, 2026-12-14).
+    require(CSS_PATH.stat().st_size <= 9216, "custom CSS exceeds 9 KiB source budget")
     remote = re.compile(r"(?:https?:)?//(?:cdn|cdnjs|unpkg|jsdelivr)\b", re.I)
     require(not remote.search(JS + "\n" + RUNTIME + "\n" + CSS), "remote CDN dependency found")
     trusted = 'https://getnubergroupproxy.onrender.com'

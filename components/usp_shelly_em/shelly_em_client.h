@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 #include <mutex>
 #include <string>
@@ -56,7 +57,7 @@ class ShellyEmClient : public Component {
   std::string host() const;
   uint16_t port() const { return port_.load(std::memory_order_acquire); }
 
- protected:
+ public:
   struct Snapshot {
     bool reachable{false};
     bool complete{false};
@@ -68,20 +69,34 @@ class ShellyEmClient : public Component {
     uint32_t sequence{0};
   };
 
+  Snapshot snapshot() const;
+
+ protected:
+  struct Request {
+    std::string host;
+    std::string password;
+    uint16_t port;
+    uint64_t generation;
+    bool enabled;
+  };
+
+  Request request_copy_() const;
+  void invalidate_locked_();
   static void worker_entry(void *argument);
   void worker_loop();
   void perform_refresh_(bool scheduled);
-  bool fetch_channel_(uint8_t index, Em1Channel *channel, int *code,
+  bool fetch_channel_(const Request &request, uint8_t index,
+                      Em1Channel *channel, int *code,
                       uint32_t *duration_ms, bool *auth_required);
   std::string host_copy_() const;
-  std::string password_copy_() const;
-  void commit_(const Snapshot &next);
+  void commit_(const Snapshot &next, uint64_t generation);
 
   mutable std::mutex config_mutex_;
   mutable std::mutex state_mutex_;
   std::string host_;
   std::string password_;
   Snapshot snapshot_{};
+  uint64_t config_generation_{0};
 
   TaskHandle_t worker_task_{nullptr};
   std::atomic<bool> stop_worker_{false};

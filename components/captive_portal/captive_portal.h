@@ -43,11 +43,12 @@ class CaptivePortal final : public AsyncWebHandler, public Component {
     }
   }
 
-  bool canHandle(AsyncWebServerRequest *request) const override {
-    // Handle all GET requests when captive portal is active
-    // This allows us to respond with the portal page for any URL,
-    // triggering OS captive portal detection
-    return this->active_ && request->method() == HTTP_GET;
+  bool canHandle(AsyncWebServerRequest * /*request*/) const override {
+    // While the setup access point is on, the portal answers every request:
+    // GET shows the Wi-Fi page (this also triggers the phone's "sign in to
+    // network" prompt), anything else is refused in handleRequest(). The rest
+    // of the Web UI is therefore not reachable from the open access point.
+    return this->active_;
   }
 
   void handle_config(AsyncWebServerRequest *request);
@@ -58,7 +59,6 @@ class CaptivePortal final : public AsyncWebHandler, public Component {
 
  protected:
   web_server_base::WebServerBase *base_;
-  bool initialized_{false};
   bool active_{false};
 #if defined(USE_ARDUINO) || defined(USE_ESP32)
   std::unique_ptr<DNSServer> dns_server_{nullptr};

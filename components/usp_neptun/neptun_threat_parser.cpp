@@ -239,6 +239,8 @@ void ThreatScanner::maybe_add_point_() {
       object_heading_ >= 0.0f && object_heading_ < 360.0f)
     point.heading_deg = static_cast<int16_t>(std::lround(object_heading_));
   ++result_.point_candidates;
+  // The nearby list sees every point, not only the newest ones kept below.
+  nearby_.offer(point);
   insert_point_(point);
 }
 
@@ -253,6 +255,9 @@ void ThreatScanner::finalize_points_() {
   for (size_t index = output; index < result_.points.size(); ++index)
     result_.points[index] = {};
   result_.point_count = static_cast<uint16_t>(output);
+  nearby_.keep_fresh(result_.server_epoch);
+  result_.nearby_count = static_cast<uint8_t>(nearby_.count());
+  result_.nearby = nearby_.items();
   result_.point_dropped_capacity = result_.point_candidates > THREAT_POINT_CAPACITY
       ? result_.point_candidates - THREAT_POINT_CAPACITY : 0;
 }

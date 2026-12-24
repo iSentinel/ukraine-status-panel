@@ -48,6 +48,48 @@ class Icon {
   uint8_t level_{255};
 };
 
+/** Return true when the five Wi-Fi objects already occupy the top slots. */
+inline bool foreground_order_ok(lv_obj_t *badge, lv_obj_t *bar1,
+                                lv_obj_t *bar2, lv_obj_t *bar3,
+                                lv_obj_t *bar4) {
+  lv_obj_t *items[] = {badge, bar1, bar2, bar3, bar4};
+  if (badge == nullptr) return false;
+  auto *parent = lv_obj_get_parent(badge);
+  if (parent == nullptr) return false;
+  for (auto *item : items) {
+    if (item == nullptr || lv_obj_get_parent(item) != parent) return false;
+  }
+  const auto count = lv_obj_get_child_count(parent);
+  if (count < 5U) return false;
+  for (uint32_t index = 0; index < 5U; ++index) {
+    if (lv_obj_get_index(items[index]) != static_cast<int32_t>(count - 5U + index))
+      return false;
+  }
+  return true;
+}
+
+/** Repair visibility/z-order only when it is actually wrong. */
+inline bool ensure_foreground(lv_obj_t *badge, lv_obj_t *bar1,
+                              lv_obj_t *bar2, lv_obj_t *bar3,
+                              lv_obj_t *bar4) {
+  lv_obj_t *items[] = {badge, bar1, bar2, bar3, bar4};
+  bool changed = false;
+  for (auto *item : items) {
+    if (item != nullptr && lv_obj_has_flag(item, LV_OBJ_FLAG_HIDDEN)) {
+      lv_obj_remove_flag(item, LV_OBJ_FLAG_HIDDEN);
+      changed = true;
+    }
+  }
+  if (foreground_order_ok(badge, bar1, bar2, bar3, bar4)) return changed;
+  if (badge == nullptr || lv_obj_get_parent(badge) == nullptr) return changed;
+  auto *parent = lv_obj_get_parent(badge);
+  for (auto *item : items) {
+    if (item == nullptr || lv_obj_get_parent(item) != parent) return changed;
+  }
+  for (auto *item : items) lv_obj_move_foreground(item);
+  return true;
+}
+
 /** One stable controller for the persistent header indicator. */
 inline Icon &controller() {
   static Icon instance;

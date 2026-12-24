@@ -75,8 +75,8 @@ class MipiRgb : public display::Display {
       int y_start,
       int x_end,
       int y_end);
-  bool wait_native_frame_complete() {
-    return this->wait_for_frame_complete_();
+  bool wait_native_frame_complete(uint32_t timeout_ms = 100) {
+    return this->wait_for_frame_complete_(timeout_ms);
   }
   bool recover_native_frame_sync();
   // Duration of one complete line, including the horizontal blank interval.
@@ -102,7 +102,7 @@ class MipiRgb : public display::Display {
       esp_lcd_panel_handle_t panel,
       const esp_lcd_rgb_panel_event_data_t *edata,
       void *user_ctx);
-  bool wait_for_frame_complete_();
+  bool wait_for_frame_complete_(uint32_t timeout_ms);
   InternalGPIOPin *de_pin_{nullptr};
   InternalGPIOPin *pclk_pin_{nullptr};
   InternalGPIOPin *hsync_pin_{nullptr};

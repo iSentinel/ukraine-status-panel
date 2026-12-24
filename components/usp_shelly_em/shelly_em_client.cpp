@@ -106,33 +106,57 @@ void ShellyEmClient::dump_config() {
                 static_cast<unsigned long>(this->connect_timeout_ms_));
 }
 
+// All configuration changes use config_mutex_ before state_mutex_.
+void ShellyEmClient::invalidate_locked_() {
+  ++this->config_generation_;
+  {
+    std::lock_guard<std::mutex> lock(this->state_mutex_);
+    this->snapshot_ = Snapshot{};
+  }
+  this->refresh_requested_.store(true, std::memory_order_release);
+  this->update_pending_.store(true, std::memory_order_release);
+}
+
 void ShellyEmClient::set_enabled(bool value) {
-  const bool previous = this->enabled_.exchange(value);
-  if (value && !previous) this->refresh_requested_.store(true);
-  this->update_pending_.store(true);
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  if (this->enabled_.load() == value) return;
+  this->enabled_.store(value, std::memory_order_release);
+  this->invalidate_locked_();
 }
 
 void ShellyEmClient::set_host(const std::string &value) {
-  {
-    std::lock_guard<std::mutex> lock(this->config_mutex_);
-    this->host_ = value;
-  }
-  if (this->enabled() && !value.empty()) this->refresh_requested_.store(true);
-  this->update_pending_.store(true);
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  if (this->host_ == value) return;
+  this->host_ = value;
+  this->invalidate_locked_();
 }
 
 void ShellyEmClient::set_port(uint16_t value) {
-  this->port_.store(value == 0 ? 80 : value, std::memory_order_release);
-  if (this->enabled()) this->refresh_requested_.store(true);
-  this->update_pending_.store(true);
+  const uint16_t port = value == 0 ? 80 : value;
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  if (this->port_.load() == port) return;
+  this->port_.store(port, std::memory_order_release);
+  this->invalidate_locked_();
 }
 
 void ShellyEmClient::set_password(const std::string &value) {
-  {
-    std::lock_guard<std::mutex> lock(this->config_mutex_);
-    this->password_ = value;
-  }
-  if (this->enabled() && this->configured()) this->refresh_requested_.store(true);
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  if (this->password_ == value) return;
+  this->password_ = value;
+  this->invalidate_locked_();
+}
+
+/** Copy one endpoint for both channels and reject old replies at publication. */
+ShellyEmClient::Request ShellyEmClient::request_copy_() const {
+  std::lock_guard<std::mutex> lock(this->config_mutex_);
+  return {this->host_, this->password_, this->port_.load(),
+          this->config_generation_, this->enabled_.load()};
+}
+
+/** Return all display fields from the same completed refresh. */
+ShellyEmClient::Snapshot ShellyEmClient::snapshot() const {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  return this->snapshot_;
 }
 
 void ShellyEmClient::request_refresh() {
@@ -209,23 +233,25 @@ void ShellyEmClient::worker_loop() {
 }
 
 void ShellyEmClient::perform_refresh_(bool scheduled) {
+  const Request request = this->request_copy_();
+  if (!request.enabled || request.host.empty()) return;
   Snapshot next{};
   if (!network::is_connected()) {
     next.errors = this->error_count() + 1;
     next.sequence = this->sequence() + 1;
-    this->commit_(next);
+    this->commit_(next, request.generation);
     return;
   }
   const uint32_t started = millis();
   bool auth = false;
   int code = 0;
   uint32_t request_ms = 0;
-  const bool first = this->fetch_channel_(0, &next.channels[0], &code,
+  const bool first = this->fetch_channel_(request, 0, &next.channels[0], &code,
                                           &request_ms, &auth);
   next.last_code = code;
   next.auth_required = auth;
   const bool second = (!auth && (first || code > 0))
-      ? this->fetch_channel_(1, &next.channels[1], &code, &request_ms, &auth)
+      ? this->fetch_channel_(request, 1, &next.channels[1], &code, &request_ms, &auth)
       : false;
   next.last_code = code;
   next.auth_required = next.auth_required || auth;
@@ -234,19 +260,18 @@ void ShellyEmClient::perform_refresh_(bool scheduled) {
   next.duration_ms = millis() - started;
   next.errors = next.complete ? 0 : this->error_count() + 1;
   next.sequence = this->sequence() + 1;
-  this->commit_(next);
+  this->commit_(next, request.generation);
   ESP_LOGI(TAG, "Refresh complete=%s code=%d duration=%lu ms scheduled=%s",
            YESNO(next.complete), next.last_code,
            static_cast<unsigned long>(next.duration_ms), YESNO(scheduled));
 }
 
-bool ShellyEmClient::fetch_channel_(uint8_t index, Em1Channel *channel,
+bool ShellyEmClient::fetch_channel_(const Request &request, uint8_t index,
+                                    Em1Channel *channel,
                                     int *code, uint32_t *duration_ms,
                                     bool *auth_required) {
-  const std::string host = this->host_copy_();
-  const std::string password = this->password_copy_();
-  const std::string url = "http://" + host + ":" +
-      std::to_string(this->port()) + "/rpc/EM1.GetStatus?id=" +
+  const std::string url = "http://" + request.host + ":" +
+      std::to_string(request.port) + "/rpc/EM1.GetStatus?id=" +
       std::to_string(index);
   BodyCapture capture;
   esp_http_client_config_t config = {};
@@ -258,9 +283,9 @@ bool ShellyEmClient::fetch_channel_(uint8_t index, Em1Channel *channel,
   config.user_data = &capture;
   config.buffer_size = 1024;
   config.buffer_size_tx = 256;
-  if (!password.empty()) {
+  if (!request.password.empty()) {
     config.username = "admin";
-    config.password = password.c_str();
+    config.password = request.password.c_str();
     config.auth_type = HTTP_AUTH_TYPE_DIGEST;
   }
   esp_http_client_handle_t client = esp_http_client_init(&config);
@@ -280,12 +305,9 @@ std::string ShellyEmClient::host_copy_() const {
   return this->host_;
 }
 
-std::string ShellyEmClient::password_copy_() const {
-  std::lock_guard<std::mutex> lock(this->config_mutex_);
-  return this->password_;
-}
-
-void ShellyEmClient::commit_(const Snapshot &next) {
+void ShellyEmClient::commit_(const Snapshot &next, uint64_t generation) {
+  std::lock_guard<std::mutex> config_lock(this->config_mutex_);
+  if (generation != this->config_generation_) return;
   {
     std::lock_guard<std::mutex> lock(this->state_mutex_);
     this->snapshot_ = next;

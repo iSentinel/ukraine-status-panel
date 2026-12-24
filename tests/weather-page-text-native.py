@@ -93,7 +93,7 @@ def variants(header, rows):
     """Change copied captions, names, bounds, fallback or language source."""
     for name, before, after in [
         ("named_key", "WEATHER, NOW", "NOW, WEATHER"),
-        ("caption", '"WEATHER"', '"WEATHER!"'),
+        ("caption", '"Weather"', '"Weather!"'),
         ("fallback", "language : 2", "language : 0"),
         ("invalid_bound", "index < 5", "index < 6"),
     ]:

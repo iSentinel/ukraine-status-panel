@@ -114,10 +114,41 @@ void unchanged_snapshot() {
   assert(p.chosen().received_ms == 900);
 }
 
+void source_recovery_atomic() {
+  Policy p;
+  Frame neptun;
+  neptun.valid = true;
+  neptun.states.fill(16);
+  int values[25]{};
+  for (int &v : values) v = 4;
+  assert(p.receive_api(values, 25, 12, 100));
+  assert(p.choose(neptun, 101, 300) == Source::API);
+  const auto first = p.chosen();
+  values[11] = 256;
+  assert(!p.receive_api(values, 25, 13, 250));
+  assert(!p.receive_api(values, 24, 13, 250));
+  assert(p.choose(neptun, 299, 300) == Source::API);
+  assert(p.chosen().signature == first.signature);
+  assert(p.chosen().sequence == first.sequence);
+  assert(p.choose(neptun, 400, 300) == Source::NEPTUN);
+  values[11] = 4;
+  values[9] = 64;
+  assert(p.receive_api(values, 25, 14, 410));
+  assert(p.choose(neptun, 411, 300) == Source::API);
+  assert(p.chosen().sequence == 14);
+  assert(p.chosen().states[9] == 64);
+  p.clear_api();
+  assert(p.choose(neptun, 412, 300) == Source::NEPTUN);
+  neptun.valid = false;
+  assert(p.choose(neptun, 413, 300) == Source::NONE);
+}
+
+
 int main() {
   precedence(); regional_truth(); colors_and_types(); wrap(); selected_region();
-  unchanged_snapshot();
+  unchanged_snapshot(); source_recovery_atomic();
   std::puts("SOURCE_POLICY=PASS Neptun_only single_poll_grace stale_ttl "
             "unavailable_no_fallback API_override independent_freshness "
-            "ballistic_priority unknown_regions city_merge rollover");
+            "ballistic_priority unknown_regions city_merge rollover "
+            "source_recovery_atomic");
 }

@@ -94,7 +94,8 @@ def gates(data: dict) -> None:
                 "scripts/make-public-release.sh"
             )
     bundle = data["bundle"]
-    assert bundle.index('cp "$FACTORY"') < bundle.index("--factory-image")
+    assert bundle.index('stage(factory,') < bundle.index("--factory-image")
+    assert bundle.index("--factory-image") < bundle.index('mkdir -p -- "$OUT"')
     assert bundle.index("--factory-image") < bundle.index("tar --sort")
     assert '--site-dir "$bundle"' in bundle
 
@@ -154,7 +155,7 @@ def validate(data: dict) -> None:
     candidate_policy(data)
     gates(data)
     main, bootstrap = locked(data["lock"]), locked(data["bootstrap"])
-    assert main["esphome"][0] == "2026.10.1", "CI ESPHome differs from production pin"
+    assert main["esphome"][0] == "2026.10.2", "CI ESPHome differs from production pin"
     assert {"pip", "setuptools", "wheel", "packaging"} <= bootstrap.keys()
     assert all(main[name] == version for name, version in bootstrap.items())
     for line in data["dev"].splitlines():
@@ -171,7 +172,7 @@ def validate(data: dict) -> None:
 
 TEXT_MUTATIONS = (
     ("installer", "--require-hashes", ""),
-    ("lock", "esphome==2026.10.1", "esphome==2026.9.1"),
+    ("lock", "esphome==2026.10.2", "esphome==2026.9.1"),
     ("lock", "--hash=sha256:", "--hash=sha1:"),
     ("pages", "--factory-image", "--unverified-image"),
     ("release", "needs: validation", "needs: []"),

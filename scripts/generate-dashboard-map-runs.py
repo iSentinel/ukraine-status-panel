@@ -9,10 +9,12 @@ from pathlib import Path
 
 from PIL import Image
 
+from map_asset_publication import publish_header
+
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "firmware/assets/dashboard-map-0.115.44"
 GEOMETRY = ASSETS / "geometry.json"
-DEFAULT_OUTPUT = ROOT / "firmware/include/usp_dashboard_map_runs.h"
+DEFAULT_OUTPUT = ROOT / "include/usp_dashboard_map_runs.h"
 
 
 def load_view() -> dict:
@@ -95,8 +97,9 @@ def render_header(view: dict, owners: bytearray) -> str:
     lines = [
         "#pragma once",
         "#include <cstdint>",
+        '#include "usp_map_render_primitives.h"',
         "namespace usp_dashboard_map_cache_data {",
-        "struct Run { uint32_t offset; uint16_t length; };",
+        "using Run = usp_map_render_primitives::Run;",
         f"constexpr uint16_t WIDTH = {view['width']}, HEIGHT = {view['height']};",
         f"constexpr uint32_t STARTS[28] = {{{start_text}}};",
         "constexpr Run RUNS[] = {",
@@ -115,11 +118,7 @@ def main() -> None:
     view = load_view()
     owners, overlaps = paint_owners(view)
     content = render_header(view, owners)
-    if args.check:
-        if not args.output.exists() or args.output.read_text() != content:
-            raise SystemExit("DASHBOARD_MAP_RUNS=FAIL generated header is stale")
-    else:
-        args.output.write_text(content)
+    publish_header(args.output, content, args.check)
     _starts, runs = collect_runs(owners)
     covered = sum(value != 0 for value in owners)
     print(

@@ -110,8 +110,13 @@ owner = json.loads(path.read_text())
 if not isinstance(owner, dict):
     raise SystemExit("OWNER.json is not an object")
 status = owner.get("status")
-if isinstance(status, str) and status.startswith("ACTIVE"):
+if isinstance(status, str) and (
+    status.startswith("ACTIVE") or status in {"IN_PROGRESS", "RUNNING"}
+):
     owner["current_stage"] = stage
+    # Keep the legacy stage alias synchronized when older OWNER files have it.
+    if "stage" in owner:
+        owner["stage"] = stage
     owner["note"] = message
     owner["recorded_at"] = timestamp
     temp = path.with_name(path.name + ".tmp")

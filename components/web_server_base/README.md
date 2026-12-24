@@ -40,3 +40,11 @@ HTTPS proxy Origin для /usp/ не разрешён этим локальны�
 tests/web-origin-policy-native.py; HTTP metadata и ответы — контролируемые
 границы вокруг actual middleware. IPv6 literal сравнивается по написанию
 (без нормализации сокращений адреса). Публичный captive portal не меняется.
+
+## Обработчик, который спрашивают первым
+
+`add_first_handler_without_auth()` ставит обработчик в начало списка, без
+проверки пароля. Его использует только портал точки доступа (см.
+`components/captive_portal/README.md`). Если сервер уже запущен, обработчик
+ставится в начало и у него (`AsyncWebServer::addHandlerFirst` в
+`web_server_idf`).

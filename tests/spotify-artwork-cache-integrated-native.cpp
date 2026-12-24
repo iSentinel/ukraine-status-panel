@@ -34,7 +34,7 @@ struct Decoder {
   struct Probe {Decoder *decoder;bool (*current)(void *);void *owner;unsigned count{0};};
   static bool check(void *value) {
     auto &p=*static_cast<Probe *>(value);
-    if(p.decoder->cancel_owner && ++p.count==4)p.decoder->cancel_owner->select(2,"");
+    if(p.decoder->cancel_owner && ++p.count==4)p.decoder->cancel_owner->select(2,0,{});
     return p.current(p.owner);
   }
   usp_spotify_artwork_decode::Result decode(const uint8_t *input,size_t size,
@@ -52,16 +52,16 @@ uint64_t checksum(const Picture &picture) {
 }
 void swapping_and_acknowledgement() {
   Cache cache;Clock clock;Transport transport;Decoder decoder;Picture first{};
-  transport.load("square.jpg");cache.select(1,A);cache.step(transport,decoder,clock);
+  transport.load("square.jpg");cache.select(1,101,A);cache.step(transport,decoder,clock);
   show(cache,[&](const Picture *p){assert(p && p->width==300 && p->height==300);first=*p;});
   const auto before=checksum(first);
-  transport.load("landscape.jpg");cache.select(1,B);cache.step(transport,decoder,clock);
+  transport.load("landscape.jpg");cache.select(1,102,B);cache.step(transport,decoder,clock);
   assert(checksum(first)==before);
   std::thread writer;std::atomic<bool> started{false};
   show(cache,[&](const Picture *p){
     assert(p && p->index!=first.index && p->width==300 && p->height==150);
     // A new writer cannot reclaim the first loan until this callback returns.
-    writer=std::thread([&](){started=true;cache.select(1,A);cache.step(transport,decoder,clock);});
+    writer=std::thread([&](){started=true;cache.select(1,101,A);cache.step(transport,decoder,clock);});
     while(!started.load())std::this_thread::yield();
     assert(checksum(first)==before);
   });
@@ -70,12 +70,12 @@ void swapping_and_acknowledgement() {
 }
 void cancelled_real_decoder() {
   Cache cache;Clock clock;Transport transport;Decoder decoder;unsigned events=0;
-  transport.load("square.jpg");cache.select(1,A);cache.step(transport,decoder,clock);
+  transport.load("square.jpg");cache.select(1,101,A);cache.step(transport,decoder,clock);
   show(cache,[&](const Picture *p){assert(p);++events;});
-  decoder.cancel_owner=&cache;cache.select(1,B);cache.step(transport,decoder,clock);
+  decoder.cancel_owner=&cache;cache.select(1,102,B);cache.step(transport,decoder,clock);
   show(cache,[&](const Picture *p){assert(!p);++events;});
   assert(events==2);
-  decoder.cancel_owner=nullptr;cache.select(2,A);cache.step(transport,decoder,clock);
+  decoder.cancel_owner=nullptr;cache.select(2,101,A);cache.step(transport,decoder,clock);
   show(cache,[&](const Picture *p){assert(p && p->width==300);++events;});assert(events==3);
 }
 int main() {

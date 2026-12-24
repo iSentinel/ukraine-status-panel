@@ -5,9 +5,9 @@ namespace usp_indoor_text {
 enum class Key : unsigned { PREFIX, NOT_CONNECTED, WAITING, ROOM_ENTRY };
 
 inline constexpr const char *TEXT[3][4] = {
-    {"В приміщенні: ", "датчик не підключено", "очікування даних", "КІМНАТА · 24Г"},
-    {"В помещении: ", "датчик не подключен", "ожидание данных", "КОМНАТА · 24Ч"},
-    {"Indoor: ", "sensor not connected", "waiting for data", "ROOM · 24H"},
+    {"В приміщенні: ", "датчик не підключено", "очікування даних", "Кімната · 24г"},
+    {"В помещении: ", "датчик не подключен", "ожидание данных", "Комната · 24ч"},
+    {"Indoor: ", "sensor not connected", "waiting for data", "Room · 24h"},
 };
 
 inline constexpr const char *label(unsigned language, Key key) {

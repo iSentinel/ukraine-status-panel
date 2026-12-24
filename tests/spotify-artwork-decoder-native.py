@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,9 +16,14 @@ FIXTURES = ROOT / "tests/spotify_artwork_fixtures"
 SHIMS = ROOT / "tests/spotify_artwork_host"
 PINNED = {
     "tjpgd.c": "869f12918ddd795c97ac36c281683fc3f18c81b9e0279c6219f8bbe70c03a26a",
-    "tjpgd.h": "7f768047e0b1947cd1eb55e29890137645042bfdb03fdcb56634ad7df8224d66",
     "tjpgdcnf.h": "ca1d5bc5fd41f3800238c56ea4322d5c0824df4e5fce5eb47ef9989cdf00728e",
 }
+
+PINNED_HEADER = {
+    (9, 5, 0): "7f768047e0b1947cd1eb55e29890137645042bfdb03fdcb56634ad7df8224d66",
+    (9, 6, 0): "e0d16ca7451d57e0370adebed5d4e7104c8a77e696c137e966f7821a8f49d258",
+}
+
 
 
 def checked(command, cwd=ROOT):
@@ -31,12 +37,32 @@ def checked(command, cwd=ROOT):
     print(result.stdout, end="")
 
 
+def lvgl_version(path):
+    """Read the real version header from either supported source layout."""
+    header = path / "include/lvgl/lv_version.h"
+    if not header.is_file():
+        header = path / "lv_version.h"
+    pattern = r"^\s*#\s*define\s+LVGL_VERSION_{}\s+(\d+)\s*$"
+    text = header.read_text()
+    version = []
+    for label in ("MAJOR", "MINOR", "PATCH"):
+        values = re.findall(pattern.format(label), text, flags=re.MULTILINE)
+        if len(values) != 1:
+            raise RuntimeError(f"Invalid LVGL version field: {label}")
+        version.append(int(values[0]))
+    return tuple(version)
+
+
 def lvgl_path():
     """Require the actual installed decoder; never substitute a copied version."""
     default = ROOT / "firmware/.esphome/build/ukraine-status-panel"
     default /= "managed_components/lvgl__lvgl"
     path = Path(os.environ.get("USP_LVGL_ROOT", default))
-    for name, expected in PINNED.items():
+    version = lvgl_version(path)
+    if version not in PINNED_HEADER:
+        raise RuntimeError(f"Unsupported pinned LVGL version: {version}")
+    expected_files = {**PINNED, "tjpgd.h": PINNED_HEADER[version]}
+    for name, expected in expected_files.items():
         source = path / "src/libs/tjpgd" / name
         actual = hashlib.sha256(source.read_bytes()).hexdigest()
         if actual != expected:

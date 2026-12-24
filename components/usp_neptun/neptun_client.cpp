@@ -1,4 +1,5 @@
 #include "neptun_client.h"
+#include "neptun_freshness_policy.h"
 
 #include "esphome/components/network/util.h"
 #include "esphome/components/usp_weather/network_gate.h"
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -148,6 +150,14 @@ void NeptunClient::request_refresh() {
   this->refresh_requested_.store(true, std::memory_order_release);
 }
 
+void NeptunClient::set_home(float latitude, float longitude) {
+  const bool usable = std::isfinite(latitude) && std::isfinite(longitude) &&
+      std::fabs(latitude) <= 90.0f && std::fabs(longitude) <= 180.0f &&
+      !(latitude == 0.0f && longitude == 0.0f);
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  this->home_ = {latitude, longitude, usable};
+}
+
 void NeptunClient::dump_runtime() const {
   this->log_snapshot_();
 }
@@ -274,6 +284,8 @@ bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
     return false;
   }
   ThreatScanner scanner;
+  const HomePoint home = this->home_copy_();
+  scanner.set_home(home);
   if (!this->ensure_http_client_()) return false;
   const auto result = perform_scan(this->http_client_, THREATS_URL, &scanner);
   this->transport_connections_ += result.connected_events;
@@ -292,10 +304,22 @@ bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
              static_cast<unsigned long>(result.request_ms));
     return false;
   }
+  const auto &threats = scanner.result();
+  const uint32_t now_epoch = threat_now_epoch();
+  if (now_epoch != 0 && !threat_source_acceptable(
+          now_epoch, threats.server_epoch, snapshot->threat_server_epoch)) {
+    ESP_LOGW(TAG, "NEPTUN threats rejected stale/replayed source timestamp");
+    return false;
+  }
+  // Before SNTP, preserve receipt but hide the untrusted position snapshot.
+  if (snapshot->threat_server_epoch != 0 && threats.server_epoch != 0 &&
+      threats.server_epoch < snapshot->threat_server_epoch) {
+    ESP_LOGW(TAG, "NEPTUN threats rejected source timestamp rollback");
+    return false;
+  }
   snapshot->valid = true;
   snapshot->fetch_ok = true;
   snapshot->received_ms = millis();
-  const auto &threats = scanner.result();
   snapshot->body_bytes = threats.bytes;
   snapshot->threat_entries = threats.entries;
   snapshot->total = threats.global.total;
@@ -315,6 +339,9 @@ bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
   snapshot->threat_point_count = threats.point_count;
   snapshot->threat_point_dropped_capacity = threats.point_dropped_capacity;
   snapshot->threat_points = threats.points;
+  snapshot->home_valid = home.valid;
+  snapshot->nearby_count = threats.nearby_count;
+  snapshot->nearby = threats.nearby;
   ESP_LOGD(TAG, "NEPTUN threats new_conn=%u conn_total=%lu request_ms=%lu",
            result.connected_events,
            static_cast<unsigned long>(this->transport_connections_),
@@ -387,6 +414,17 @@ void NeptunClient::schedule_gate_retry_() {
            static_cast<unsigned long>(GATE_BUSY_RETRY_MS));
 }
 
+NeptunClient::Snapshot NeptunClient::snapshot() const {
+  Snapshot copy = this->snapshot_copy_();
+  filter_threat_snapshot(copy, threat_now_epoch());
+  return copy;
+}
+
+HomePoint NeptunClient::home_copy_() const {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  return this->home_;
+}
+
 NeptunClient::Snapshot NeptunClient::snapshot_copy_() const {
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   return this->snapshot_;
@@ -400,7 +438,10 @@ bool NeptunClient::valid() const {
 bool NeptunClient::stale() const {
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   return !this->snapshot_.valid ||
-         millis() - this->snapshot_.received_ms > this->stale_after_ms_;
+         millis() - this->snapshot_.received_ms > this->stale_after_ms_ ||
+         !threat_epoch_fresh(threat_now_epoch(),
+                             this->snapshot_.threat_server_epoch,
+                             THREAT_SOURCE_MAX_AGE_SECONDS);
 }
 
 bool NeptunClient::last_fetch_ok() const {

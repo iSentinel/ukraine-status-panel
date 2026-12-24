@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+from typing import Any
 from pathlib import Path
 
 from loguru import logger
@@ -12,18 +14,40 @@ from public_release_contract import (
     acceptance_errors,
     declaration_errors,
     metadata_errors,
+    read_snapshot,
+    public_yaml_version,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def yaml_version(path: Path) -> str:
-    """Read the declared public version without resolving private secrets."""
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if stripped.startswith("firmware_version:"):
-            return stripped.split(":", 1)[1].strip().strip('"')
-    raise ValueError("firmware_version not found")
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys at every JSON object level."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def reject_constant(value: str) -> Any:
+    """Reject nonstandard JSON numeric constants."""
+    raise ValueError("Nonstandard JSON constant")
+
+
+def finite_float(value: str) -> float:
+    """Reject overflowed floating point numbers."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Nonfinite JSON number")
+    return number
+
+
+def read_metadata(path: Path) -> Any:
+    """Read a small strict JSON document without ambiguous values."""
+    return json.loads(read_snapshot(path, 65536), object_pairs_hook=unique_object,
+                      parse_constant=reject_constant, parse_float=finite_float)
 
 
 def arguments() -> argparse.Namespace:
@@ -61,12 +85,12 @@ def arguments() -> argparse.Namespace:
 
 def validate(args: argparse.Namespace) -> list[str]:
     """Keep metadata validation available while refusing unaccepted images."""
-    manifest = json.loads((args.site_dir / "manifest.json").read_text())
-    status = json.loads((args.site_dir / "release-status.json").read_text())
+    manifest = read_metadata(args.site_dir / "manifest.json")
+    status = read_metadata(args.site_dir / "release-status.json")
     if not isinstance(manifest, dict) or not isinstance(status, dict):
         return ["manifest and release status must be objects"]
     errors = metadata_errors(
-        manifest, status, yaml_version(args.public_config)
+        manifest, status, public_yaml_version(args.public_config)
     )
     if args.require_hardware_validated or args.factory_image is not None:
         errors += acceptance_errors(manifest, status, args.factory_image)
@@ -80,8 +104,8 @@ def main() -> int:
     args = arguments()
     try:
         errors = validate(args)
-    except (OSError, ValueError, TypeError, KeyError) as error:
-        errors = [str(error)]
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        errors = ["invalid or unreadable release input"]
     for error in errors:
         logger.error("Web manifest: {}", error)
     if errors:

@@ -10,8 +10,12 @@ namespace usp_spotify_auth_return {
 constexpr size_t MAX_CODE = 1024;
 constexpr size_t MAX_ERROR = 128;
 constexpr uint32_t GRANT_TTL_MS = 60U * 1000U;
+// user-library-* is for "Like", the last two for the Library window. An
+// older sign-in without them keeps working; those parts stay off until the
+// user signs in again.
 constexpr char SCOPES[] =
-    "user-read-playback-state user-read-currently-playing user-modify-playback-state";
+    "user-read-playback-state user-read-currently-playing user-modify-playback-state "
+    "user-library-read user-library-modify playlist-read-private user-read-recently-played";
 
 enum class Status : uint8_t { IDLE, AWAITING_USER, CODE_PENDING };
 

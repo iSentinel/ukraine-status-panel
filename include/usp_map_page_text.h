@@ -9,14 +9,12 @@ enum class Label : unsigned {
   SELECTED_REGION = 4,
   KYIV = 5,
   THREAT = 6,
-  TEMPERATURE = 7,
-  RADIATION = 8,
-  GRID = 9
+  TEMPERATURE = 7
 };
-inline constexpr const char *LABELS[3][10] = {
-  {"МАПА ТРИВОГ", "УКРАЇНА", "МАПА РЕГІОНІВ", "Дані буде підключено", "ОБРАНИЙ РЕГІОН", "КИЇВ", "Загроза", "Температура", "Радіація", "Енергомережа"},
-  {"КАРТА ТРЕВОГ", "УКРАИНА", "КАРТА РЕГИОНОВ", "Данные будут подключены", "ВЫБРАННЫЙ РЕГИОН", "КИЕВ", "Угроза", "Температура", "Радиация", "Энергосеть"},
-  {"ALERT MAP", "UKRAINE", "REGIONAL MAP", "Data layer will be connected", "SELECTED REGION", "KYIV", "Threat", "Temperature", "Radiation", "Grid"}
+inline constexpr const char *LABELS[3][8] = {
+  {"Мапа тривог", "Україна", "Мапа регіонів", "Дані буде підключено", "Обраний регіон", "Київ", "Загроза", "Температура"},
+  {"Карта тревог", "Украина", "Карта регионов", "Данные будут подключены", "Выбранный регион", "Киев", "Угроза", "Температура"},
+  {"Alert map", "Ukraine", "Regional map", "Data layer will be connected", "Selected region", "Kyiv", "Threat", "Temperature"}
 };
 struct TextRef {
   const char *value;
@@ -28,6 +26,6 @@ constexpr unsigned language_index(unsigned language) {
 }
 constexpr TextRef label(unsigned language, Label key) {
   const auto index = static_cast<unsigned>(key);
-  return {index < 10 ? LABELS[language_index(language)][index] : ""};
+  return {index < 8 ? LABELS[language_index(language)][index] : ""};
 }
 }  // namespace usp_map_page_text

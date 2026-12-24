@@ -33,6 +33,9 @@ class NeptunClient : public Component {
 
   void request_refresh();
   void dump_runtime() const;
+  // Point used to measure distances to threats (the weather city).
+  // It is used from the next threat request on.
+  void set_home(float latitude, float longitude);
 
   bool valid() const;
   bool stale() const;
@@ -96,9 +99,13 @@ class NeptunClient : public Component {
     uint16_t threat_point_count{0};
     uint16_t threat_point_dropped_capacity{0};
     std::array<ThreatPoint, THREAT_POINT_CAPACITY> threat_points{};
+    // Closest threats to the home point (see neptun_nearby.h).
+    bool home_valid{false};
+    uint8_t nearby_count{0};
+    std::array<NearbyThreat, NEARBY_CAPACITY> nearby{};
   };
 
-  Snapshot snapshot() const { return this->snapshot_copy_(); }
+  Snapshot snapshot() const;
   uint32_t stale_after_ms() const { return this->stale_after_ms_; }
 
  protected:
@@ -115,6 +122,7 @@ class NeptunClient : public Component {
   void schedule_gate_retry_();
   void log_snapshot_() const;
   Snapshot snapshot_copy_() const;
+  HomePoint home_copy_() const;
 
   static constexpr uint32_t MIN_RETRY_MS = 15000;
   static constexpr uint32_t MAX_RETRY_MS = 120000;
@@ -122,6 +130,7 @@ class NeptunClient : public Component {
 
   mutable std::mutex state_mutex_;
   Snapshot snapshot_{};
+  HomePoint home_{};  // Guarded by state_mutex_.
   TaskHandle_t worker_task_{nullptr};
   esp_http_client_handle_t http_client_{nullptr};
   uint32_t transport_connections_{0};

@@ -1,0 +1,17 @@
+# Direction line of one threat marker on the full-screen map.
+# The line starts hidden; the map code moves and shows it.
+#
+# Variables:
+#   index - marker number, counted from 0
+line:
+  id: fullscreen_threat_heading_${index}
+  x: 0
+  y: 0
+  hidden: true
+  clickable: false
+  points:
+    - 12, 12
+    - 12, 12
+  line_width: 2
+  line_color: 0xF8FAFC
+  line_rounded: true

@@ -68,6 +68,7 @@ def from_state_case(root, script):
             {
                 "status": "ACTIVE_MAINTENANCE_NO_SOURCE_CHANGE",
                 "current_stage": "STALE",
+                "stage": "LEGACY-STALE",
                 "note": "stale task",
                 "previous_owner": {"current_stage": "HISTORICAL"},
             }
@@ -82,6 +83,7 @@ def from_state_case(root, script):
     assert values["message"] == "No source-changing item is unblocked."
     owner = json.loads(owner_path.read_text())
     assert owner["current_stage"] == "ROADMAP-BOUNDARY-AFTER-402"
+    assert owner["stage"] == "ROADMAP-BOUNDARY-AFTER-402"
     assert owner["note"] == "No source-changing item is unblocked."
     assert owner["previous_owner"]["current_stage"] == "HISTORICAL"
     actions = (root / ".work-state/actions.log").read_text().splitlines()

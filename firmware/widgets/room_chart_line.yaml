@@ -1,0 +1,18 @@
+# One piece of a room chart line (temperature or humidity).
+# It starts hidden; the room page code sets its points and shows it.
+#
+# Variables:
+#   series - "temp" or "humidity"; it is part of the widget id
+#   color  - line colour, for example 0xF59E0B
+#   index  - piece number, counted from 0
+line:
+  id: room_${series}_line_${index}
+  x: 20
+  y: 72
+  hidden: true
+  points:
+    - 0, 0
+    - 420, 120
+  line_width: 3
+  line_color: ${color}
+  line_rounded: true

@@ -70,6 +70,21 @@ class Controller {
         !lv_obj_has_flag(this->modal_root_, LV_OBJ_FLAG_HIDDEN);
   }
 
+  lv_obj_t *modal_root() const { return this->modal_root_; }
+
+  /** True while the full-screen navigation help menu is shown. */
+  bool menu_open() const {
+    return this->menu_ != nullptr &&
+        !lv_obj_has_flag(this->menu_, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  /**
+   * Hand one object its own drag handling (the quick settings shade
+   * handle). A press there is treated as blocked, so it never becomes a
+   * page swipe.
+   */
+  void reserve(lv_obj_t *object) { this->reserved_ = object; }
+
   TouchTrace &trace() { return this->trace_; }
 
   void raw_touch_press(int16_t x, int16_t y, uint32_t now) {
@@ -228,10 +243,9 @@ class Controller {
 
   bool blocked_(lv_obj_t *target) const {
     if (this->page_ == 8 || target == nullptr) return true;
-    if (this->menu_ != nullptr &&
-        !lv_obj_has_flag(this->menu_, LV_OBJ_FLAG_HIDDEN)) return true;
+    if (this->menu_open()) return true;
     for (auto *obj = target; obj != nullptr; obj = lv_obj_get_parent(obj)) {
-      if (this->control_(obj)) return true;
+      if (obj == this->reserved_ || this->control_(obj)) return true;
       // Clipped content is not an interactive scroll area.
       if (lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) &&
           lv_obj_get_parent(obj) != nullptr &&
@@ -301,6 +315,7 @@ class Controller {
   lv_obj_t *header_{};
   lv_obj_t *menu_{};
   lv_obj_t *modal_root_{};
+  lv_obj_t *reserved_{};
   lv_obj_t *target_{};
   lv_indev_t *input_{};
   uint8_t page_{};

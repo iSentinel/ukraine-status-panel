@@ -22,8 +22,8 @@ std::string post(Api &api,const char *route,std::string body,int expected) {
   if(!body.empty())api.handleBody(&r,reinterpret_cast<uint8_t *>(body.data()),body.size(),0,body.size());
   api.handleRequest(&r);assert(r.status==expected);return r.body;
 }
-std::string playback(const char *url) {
-  return std::string(R"({"is_playing":true,"progress_ms":1234,"device":{"is_active":true,"is_private_session":false,"is_restricted":false,"supports_volume":true,"name":"Fixture","type":"Computer","volume_percent":42},"item":{"type":"track","name":"Bound track","duration_ms":180000,"artists":[{"name":"Bound artist"}],"album":{"name":"Bound album","images":[{"url":")")+url+R"("}]}}})";
+std::string playback(const char *url,const char *track="trackA") {
+  return std::string(R"({"is_playing":true,"progress_ms":1234,"device":{"is_active":true,"is_private_session":false,"is_restricted":false,"supports_volume":true,"name":"Fixture","type":"Computer","volume_percent":42},"item":{"id":")")+track+R"(","type":"track","name":"Bound track","duration_ms":180000,"artists":[{"name":"Bound artist"}],"album":{"name":"Bound album","images":[{"url":")"+url+R"("}]}}})";
 }
 void setup_fixture() {
   http_fixture::reset();esphome::host_time=100;
@@ -58,11 +58,25 @@ void check_cdn_headers() {
   }
   assert(covers==2);
 }
+/** A rotating CDN URL for the same track must keep the decoded pixels. */
+void same_track_url(Api &api) {
+  host_tasks::pause_at_boundary();
+  const auto previous=http_fixture::player_calls.load();
+  http_fixture::player_response=playback(B,"trackA");
+  esphome::host_time+=5000;host_tasks::resume();
+  wait_until([&](){return http_fixture::player_calls>previous;});
+  host_tasks::pause_at_boundary();
+  unsigned changes=0;
+  assert(api.present_artwork([&](const Picture *){++changes;return true;}));
+  assert(changes==0 && http_fixture::artwork_calls==1);
+  host_tasks::resume();
+}
 void bounded_url(Api &api) {
   host_tasks::pause_at_boundary();
   usp_spotify_playback_worker::PlaybackState state{};
   state.kind=usp_spotify_playback::ResponseKind::JSON;
   state.snapshot.valid=true;state.snapshot.has_item=true;
+  state.snapshot.media_key=999;
   state.snapshot.image_url.fill('x');
   assert(api.publish(api.generation(),state));
   bool hidden=false;
@@ -71,7 +85,7 @@ void bounded_url(Api &api) {
 }
 void change_album(Api &api,const Picture &first) {
   host_tasks::pause_at_boundary();assert(http_fixture::artwork_calls==1);
-  http_fixture::player_response=playback(B);esphome::host_time+=5000;host_tasks::resume();
+  http_fixture::player_response=playback(B,"trackB");esphome::host_time+=5000;host_tasks::resume();
   const auto second=await_picture(api);assert(second.ticket!=first.ticket);
   host_tasks::pause_at_boundary();assert(http_fixture::artwork_calls==2);
   check_cdn_headers();host_tasks::resume();
@@ -84,14 +98,15 @@ void cancel_inflight(Api &api) {
     std::unique_lock<std::mutex> lock(mutex);entered=true;changed.notify_all();
     changed.wait(lock,[&](){return released;});
   };
-  http_fixture::player_response=playback(C);esphome::host_time+=5000;host_tasks::resume();
+  http_fixture::player_response=playback(C,"trackC");esphome::host_time+=5000;host_tasks::resume();
   {std::unique_lock<std::mutex> lock(mutex);
    assert(changed.wait_for(lock,std::chrono::seconds(2),[&](){return entered;}));}
+  const auto cleanups_before=http_fixture::cleanups.load();
   post(api,"cancel","",200);
   bool hidden=false;
   assert(api.present_artwork([&](const Picture *p){assert(!p);hidden=true;return true;}));assert(hidden);
   {std::lock_guard<std::mutex> lock(mutex);released=true;}changed.notify_all();
-  wait_until([](){return http_fixture::cleanups>=7;});host_tasks::pause_at_boundary();
+  wait_until([&](){return http_fixture::cleanups>cleanups_before;});host_tasks::pause_at_boundary();
   assert(http_fixture::artwork_calls==3);
   api.present_artwork([](const Picture *p){assert(!p);return true;});
   http_fixture::before_perform={};host_tasks::resume();
@@ -105,7 +120,7 @@ int main() {
   esphome::web_server_base::WebServerBase base;
   esphome::web_server_base::global_web_server_base=&base;setup_fixture();
   {Api api;configure_application(api);api.setup();grant(api);host_tasks::release();
-   const auto first=await_picture(api);bounded_url(api);change_album(api,first);cancel_inflight(api);}
+   const auto first=await_picture(api);same_track_url(api);bounded_url(api);change_album(api,first);cancel_inflight(api);}
   host_tasks::join_all();assert(artwork_heap_fixture::allocations.empty());
   puts("SPOTIFY_ARTWORK_HTTP_BINDING_NATIVE=PASS actual_task TLS_adapter JPEG strict_pool album_switch no_CDN_bearer cancellation_inflight no_network no_device");
 }

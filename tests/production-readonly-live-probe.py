@@ -117,7 +117,7 @@ def main():
         default=ROOT / "firmware/ukraine-status-panel-production.yaml",
     )
     parser.add_argument(
-        "--address", default=os.environ.get("USP_ADDRESS", "192.0.2.208")
+        "--address", default=os.environ.get("USP_ADDRESS", "192.0.2.209")
     )
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()

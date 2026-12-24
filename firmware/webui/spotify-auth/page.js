@@ -8,11 +8,18 @@ const SAFE = /^[\x20-\x7e]+$/;
 const WORDS = {
   en: {
     back:"Back to panel", clientLabel:"Client ID", clientHelp:"Copy the public Client ID from your Spotify app settings.",
-    redirectLabel:"HTTPS return address", redirectHelp:"Use the exact HTTPS address registered in Spotify.",
-    connect:"Sign in with Spotify", cancel:"Cancel sign-in", open:"Open sign-in in a separate window",
+    redirectLabel:"HTTPS return address", redirectHelp:"Add exactly this address in your Spotify app, in “Redirect URIs”.",
+    connect:"Sign in with Spotify", cancel:"Cancel sign-in", signOut:"Sign out", open:"Open sign-in in a separate window",
     manualTitle:"Return a sign-in result", manualLabel:"Paste the result copied from the return page.",
     submit:"Submit result", privacy:"No password is requested here. Sign-in is completed on Spotify.",
-    docs:"Spotify app setup", unavailable:"Spotify sign-in is currently unavailable.",
+    docs:"Step-by-step guide", unavailable:"Spotify sign-in is currently unavailable.",
+    setupTitle:"One-time Spotify setup",
+    step1:"Open the Spotify developer dashboard, sign in and press “Create app”. The app owner needs Spotify Premium.",
+    step2:"Enter any name and description. Paste the return address below into “Redirect URIs”, tick “Web API” and save.",
+    step3:"Open the app “Settings”, copy the Client ID and paste it below.",
+    step4:"Press “Sign in with Spotify”. To let family members sign in, add their e-mail in “User Management” (up to 5).",
+    dashboard:"Open the Spotify developer dashboard", copy:"Copy", copied:"Address copied.",
+    copyManual:"Select the address and copy it.", changeApp:"Use another Spotify app",
     idle:"Not connected", awaiting_user:"Complete sign-in in the Spotify window.",
     code_pending:"Finishing connection…", exchanging:"Finishing connection…", connected:"Connected",
     reauth:"Sign in again to reconnect.", error:"Connection was not completed.",
@@ -27,11 +34,18 @@ const WORDS = {
   },
   ru: {
     back:"К панели", clientLabel:"Client ID", clientHelp:"Скопируйте открытый Client ID из настроек приложения Spotify.",
-    redirectLabel:"HTTPS-адрес возврата", redirectHelp:"Укажите точный HTTPS-адрес, зарегистрированный в Spotify.",
-    connect:"Войти через Spotify", cancel:"Отменить вход", open:"Открыть вход в отдельном окне",
+    redirectLabel:"HTTPS-адрес возврата", redirectHelp:"Добавьте именно этот адрес в приложение Spotify, в поле «Redirect URIs».",
+    connect:"Войти через Spotify", cancel:"Отменить вход", signOut:"Выйти", open:"Открыть вход в отдельном окне",
     manualTitle:"Вернуть результат входа", manualLabel:"Вставьте результат, скопированный со страницы возврата.",
     submit:"Передать результат", privacy:"Пароль здесь не запрашивается. Вход выполняется на сайте Spotify.",
-    docs:"Настройка приложения Spotify", unavailable:"Вход в Spotify сейчас недоступен.",
+    docs:"Подробная инструкция", unavailable:"Вход в Spotify сейчас недоступен.",
+    setupTitle:"Разовая настройка Spotify",
+    step1:"Откройте кабинет разработчика Spotify, войдите и нажмите «Create app». Владельцу приложения нужен Spotify Premium.",
+    step2:"Название и описание — любые. Вставьте адрес возврата ниже в поле «Redirect URIs», отметьте «Web API» и сохраните.",
+    step3:"Откройте «Settings» приложения, скопируйте Client ID и вставьте его ниже.",
+    step4:"Нажмите «Войти через Spotify». Чтобы вошли члены семьи, добавьте их e-mail в «User Management» (до 5 человек).",
+    dashboard:"Открыть кабинет разработчика Spotify", copy:"Скопировать", copied:"Адрес скопирован.",
+    copyManual:"Выделите адрес и скопируйте его.", changeApp:"Другое приложение Spotify",
     idle:"Не подключено", awaiting_user:"Завершите вход в окне Spotify.",
     code_pending:"Завершаем подключение…", exchanging:"Завершаем подключение…", connected:"Подключено",
     reauth:"Для подключения войдите снова.", error:"Подключение не завершено.",
@@ -46,11 +60,18 @@ const WORDS = {
   },
   uk: {
     back:"До панелі", clientLabel:"Client ID", clientHelp:"Скопіюйте відкритий Client ID з налаштувань застосунку Spotify.",
-    redirectLabel:"HTTPS-адреса повернення", redirectHelp:"Вкажіть точну HTTPS-адресу, зареєстровану в Spotify.",
-    connect:"Увійти через Spotify", cancel:"Скасувати вхід", open:"Відкрити вхід в окремому вікні",
+    redirectLabel:"HTTPS-адреса повернення", redirectHelp:"Додайте саме цю адресу в застосунок Spotify, у поле «Redirect URIs».",
+    connect:"Увійти через Spotify", cancel:"Скасувати вхід", signOut:"Вийти", open:"Відкрити вхід в окремому вікні",
     manualTitle:"Повернути результат входу", manualLabel:"Вставте результат, скопійований зі сторінки повернення.",
     submit:"Передати результат", privacy:"Пароль тут не запитується. Вхід відбувається на сайті Spotify.",
-    docs:"Налаштування застосунку Spotify", unavailable:"Вхід у Spotify зараз недоступний.",
+    docs:"Докладна інструкція", unavailable:"Вхід у Spotify зараз недоступний.",
+    setupTitle:"Разове налаштування Spotify",
+    step1:"Відкрийте кабінет розробника Spotify, увійдіть і натисніть «Create app». Власнику застосунку потрібен Spotify Premium.",
+    step2:"Назва й опис — будь-які. Вставте адресу повернення нижче в поле «Redirect URIs», позначте «Web API» і збережіть.",
+    step3:"Відкрийте «Settings» застосунку, скопіюйте Client ID і вставте його нижче.",
+    step4:"Натисніть «Увійти через Spotify». Щоб увійшли члени родини, додайте їхні e-mail у «User Management» (до 5 осіб).",
+    dashboard:"Відкрити кабінет розробника Spotify", copy:"Скопіювати", copied:"Адресу скопійовано.",
+    copyManual:"Виділіть адресу та скопіюйте її.", changeApp:"Інший застосунок Spotify",
     idle:"Не підключено", awaiting_user:"Завершіть вхід у вікні Spotify.",
     code_pending:"Завершуємо підключення…", exchanging:"Завершуємо підключення…", connected:"Підключено",
     reauth:"Для підключення увійдіть знову.", error:"Підключення не завершено.",
@@ -64,6 +85,10 @@ const WORDS = {
     session_unavailable:"Не вдалося почати вхід. Спробуйте пізніше."
   }
 };
+
+// Step-by-step guide in the project repository, one file per language.
+const GUIDE = "https://github.com/iSentinel/ukraine-status-panel/blob/main/docs/SPOTIFY_SETUP_";
+const GUIDE_LANGUAGE = {uk:"UA", ru:"RU", en:"EN"};
 
 function validRedirect(value) {
   try {
@@ -136,12 +161,14 @@ class ConfigurationPage {
     this.language=Object.hasOwn(WORDS,(navigator.language||"en").slice(0,2)) ?
       navigator.language.slice(0,2) : "en";
     this.remote={state:"unknown",exchange_available:false};
-    this.applicationApplied=false;
+    this.applicationApplied=false;this.redirectFixed=false;
     this.revision=0;this.errorFromPoll=false;this.busy=false;this.channel=null;this.popup=null;this.errorKey="";this.noteKey="";
-    this.ids=Object.fromEntries(["client","redirect","connect","cancel","manual","submit-result","open-login","error","hint","status"]
-      .map(id=>[id,document.getElementById(id)]));
+    this.ids=Object.fromEntries(["client","redirect","connect","cancel","manual","submit-result","open-login","error","hint","status",
+      "setup","application-fields","copy-redirect","change-app"].map(id=>[id,document.getElementById(id)]));
     document.getElementById("configuration").addEventListener("submit",e=>{e.preventDefault();this.begin();});
     this.ids.cancel.addEventListener("click",()=>this.cancel());
+    this.ids["copy-redirect"].addEventListener("click",()=>this.copyRedirect());
+    this.ids["change-app"].addEventListener("click",()=>this.changeApplication());
     this.ids["submit-result"].addEventListener("click",()=>this.submitManual());
     this.ids.manual.addEventListener("input",()=>this.render());
     this.translate();
@@ -151,18 +178,38 @@ class ConfigurationPage {
 
 
 
+  /**
+   * The panel fixes the return address, so it is shown read-only for copying.
+   * Without a saved Client ID the setup steps stay open for the owner.
+   */
   applyApplication(application) {
     if (this.applicationApplied || !application ||
-        typeof application.client_id !== "string" ||
-        !/^[A-Za-z0-9]{1,128}$/.test(application.client_id) ||
         typeof application.redirect_uri !== "string" || !validRedirect(application.redirect_uri))
       return;
-    if (this.ids.client.value || this.ids.redirect.value ||
-        [this.ids.client,this.ids.redirect].includes(document.activeElement)) return;
-    this.ids.client.value=application.client_id;
-    this.ids.redirect.value=application.redirect_uri;
-    document.getElementById("application-fields").hidden=true;
+    if (this.ids.client.value || [this.ids.client,this.ids.redirect].includes(document.activeElement))
+      return;
+    const client=typeof application.client_id === "string" &&
+      /^[A-Za-z0-9]{1,128}$/.test(application.client_id) ? application.client_id : "";
+    this.ids.redirect.value=application.redirect_uri;this.redirectFixed=true;
+    this.ids.client.value=client;
+    this.ids["application-fields"].hidden=client!=="";
     this.applicationApplied=true;
+  }
+
+  /** Show the fields again so the owner can enter another Client ID. */
+  changeApplication() {
+    this.ids["application-fields"].hidden=false;this.ids.client.focus();this.render();
+  }
+
+  /**
+   * The panel page is plain http, where the modern clipboard API is missing.
+   * Copy the selected text instead; if that fails, the text stays selected.
+   */
+  copyRedirect() {
+    const field=this.ids.redirect;field.focus();field.select();
+    let copied=false;
+    try {copied=document.execCommand("copy");} catch {copied=false;}
+    this.noteKey=copied ? "copied" : "copyManual";this.render();
   }
 
   translate() {
@@ -170,8 +217,11 @@ class ConfigurationPage {
     const labels={"back":"back","client-label":"clientLabel","client-help":"clientHelp",
       "redirect-label":"redirectLabel","redirect-help":"redirectHelp","connect":"connect",
       "cancel":"cancel","open-login":"open","manual-title":"manualTitle","manual-label":"manualLabel",
-      "submit-result":"submit","privacy":"privacy","docs":"docs"};
+      "submit-result":"submit","privacy":"privacy","docs":"docs","setup-title":"setupTitle",
+      "step-1":"step1","step-2":"step2","step-3":"step3","step-4":"step4","dashboard":"dashboard",
+      "copy-redirect":"copy","change-app":"changeApp"};
     for (const [id,key] of Object.entries(labels)) document.getElementById(id).textContent=words[key];
+    document.getElementById("docs").href=GUIDE+GUIDE_LANGUAGE[this.language]+".md";
     this.render();
   }
 
@@ -180,9 +230,17 @@ class ConfigurationPage {
     const active=["awaiting_user","code_pending","exchanging"].includes(state);
     this.ids.connect.disabled=this.busy || !this.remote.exchange_available ||
       !["idle","reauth","error"].includes(state);
-    this.ids.cancel.disabled=this.busy || !active;
+    // While connected the same button signs out (forgets the saved sign-in),
+    // so the user can sign in again, for example to give new permissions.
+    const connected=state==="connected";
+    this.ids.cancel.disabled=this.busy || !(active || connected);
+    this.ids.cancel.textContent=connected ? words.signOut : words.cancel;
     this.ids.client.readOnly=this.busy || active || state==="connected";
-    this.ids.redirect.readOnly=this.ids.client.readOnly;
+    this.ids.redirect.readOnly=this.redirectFixed || this.ids.client.readOnly;
+    const fieldsHidden=this.ids["application-fields"].hidden;
+    this.ids.setup.hidden=fieldsHidden || state==="connected";
+    this.ids["copy-redirect"].hidden=!this.redirectFixed;
+    this.ids["change-app"].hidden=!fieldsHidden || this.busy || active;
     this.ids["submit-result"].disabled=this.busy || !this.remote.exchange_available || state!=="awaiting_user" || !this.ids.manual.value.trim();
     const label=!this.remote.exchange_available && state!=="connected" ? words.unavailable :
       (Object.hasOwn(words,state) ? words[state] : words.unknown);

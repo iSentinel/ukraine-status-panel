@@ -64,8 +64,12 @@ def glyphs(source, size):
     """Extract the real advance and ink bounds used by the generated font."""
     match = re.search(r"new\(usp_i18n_" + str(size) + r"\) font::Font\((\w+),", source)
     assert match, f"Generated font usp_i18n_{size} missing"
-    marker = "static const font::Glyph " + match[1] + "[]"
-    line = next(line for line in source.splitlines() if marker in line)
+    glyph_name = "font::Glyph " + match[1] + "[]"
+    qualifiers = ("static const ", "static constexpr ")
+    line = next(
+        line for line in source.splitlines()
+        if any(qualifier + glyph_name in line for qualifier in qualifiers)
+    )
     pattern = r"\{(\d+), \([^)]*\), (\d+), (-?\d+), (-?\d+), (\d+), (\d+)\}"
     values = {
         int(row[0]): [int(value) for value in row[1:]]
@@ -125,15 +129,18 @@ def main():
         required=True,
         help="New JSON evidence path; existing files are refused",
     )
+    parser.add_argument("--source-yaml", type=Path,
+                        default=ROOT / "firmware/ukraine-status-panel.yaml")
     args = parser.parse_args()
     assert not args.output.exists(), "Evidence already exists"
     raw = args.main_cpp.read_bytes()
-    source = (ROOT / "firmware/ukraine-status-panel.yaml").read_text()
+    source = args.source_yaml.read_text()
     samples = check_labels(raw.decode(), source)
     result = {
         "status": "PASS",
         "measurements": len(samples),
         "generated_main_sha256": hashlib.sha256(raw).hexdigest(),
+        "source_yaml_sha256": hashlib.sha256(args.source_yaml.read_bytes()).hexdigest(),
         "codes_header_sha256": hashlib.sha256(
             (ROOT / "include/usp_weather_codes.h").read_bytes()
         ).hexdigest(),

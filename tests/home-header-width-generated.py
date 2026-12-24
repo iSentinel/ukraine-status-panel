@@ -30,10 +30,8 @@ def samples(name):
         assert len(values) == 75
         yield from (values[i * 25 + 24] for i in range(3))
     elif name == "dashboard_top_grid_label":
-        text = (ROOT / "include/usp_ui_i18n_0_115_107.h").read_text()
-        part = text.split("compact_energy_status(", 1)[1].split("\n}", 1)[0]
-        yield from re.findall(r'"([^"]*)"', part)
-        yield from (f"#{value}" for value in range(256))
+        yield "--"
+        yield from (f"{value}V" for value in range(1000))
     elif name == "dashboard_language_label":
         yield from ("UA", "RU", "EN")
     elif name == "dashboard_brand_label":
@@ -41,7 +39,18 @@ def samples(name):
 
 
 def measure(name, row, main, reader):
-    """Require full text and one complete line inside the content rectangle."""
+    """Require full text for labels; the weather root is geometry-only."""
+    if name == "dashboard_weather_button":
+        return dict(
+            id=name,
+            samples=0,
+            maximum_width=0,
+            worst="",
+            available_width=row["width"],
+            line_height=0,
+            available_height=row["height"],
+            geometry_only=True,
+        )
     font = row["text_font"]
     glyphs = reader.glyphs(main, font)
     pattern = (
@@ -101,7 +110,7 @@ def main():
     with args.output.open("x") as stream:
         json.dump(result, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
-    logger.info("HOME_HEADER_FONT=PASS slots7 exhaustive_clock86400")
+    logger.info("HOME_HEADER_FONT=PASS slots8 exhaustive_clock86400 weather_root_geometry")
 
 
 if __name__ == "__main__":

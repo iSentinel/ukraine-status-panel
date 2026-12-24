@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PINNED_ESPHOME_BIN="/opt/esphome-2026.10.1/bin/esphome"
-EXPECTED_ESPHOME_VERSION="2026.10.1"
+PINNED_ESPHOME_BIN="/opt/esphome-2026.10.2/bin/esphome"
+EXPECTED_ESPHOME_VERSION="2026.10.2"
 if [[ -z "${ESPHOME_BIN:-}" ]]; then
   if [[ -x "$PINNED_ESPHOME_BIN" ]]; then
     ESPHOME_BIN="$PINNED_ESPHOME_BIN"

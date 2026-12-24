@@ -1,0 +1,19 @@
+# One region picture on a map (full-screen map or alert map).
+# The picture is a one-colour mask; the map code recolours it to show the
+# region state. Pictures of all regions are placed side by side.
+# map_region_hidden.yaml is the same picture, but it starts hidden.
+#
+# Variables:
+#   widget - widget id, for example full_map_region_ua_05
+#   mask   - id of the mask picture from the image: section
+#   x, y   - position of the picture in pixels
+#   color  - starting colour (dark grey by default)
+defaults:
+  color: 0x34424E
+image:
+  id: ${widget}
+  src: ${mask}
+  x: ${x}
+  y: ${y}
+  image_recolor: ${color}
+  image_recolor_opa: cover

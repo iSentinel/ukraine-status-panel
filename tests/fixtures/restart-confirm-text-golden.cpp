@@ -4,8 +4,8 @@
 #include <iostream>
 
 const char *accepted(unsigned raw_language, bool pending) {
-  const char *normal[] = {"ПЕРЕЗАПУСК", "ПЕРЕЗАПУСК", "RESTART"};
-  const char *confirm[] = {"ЩЕ РАЗ?", "ЕЩЁ РАЗ?", "CONFIRM?"};
+  const char *normal[] = {"Перезапуск", "Перезапуск", "Restart"};
+  const char *confirm[] = {"Ще раз?", "Ещё раз?", "Confirm?"};
   const unsigned language = raw_language < 3 ? raw_language : 0;
   return pending ? confirm[language] : normal[language];
 }
@@ -20,9 +20,9 @@ const char *candidate(unsigned raw_language, bool pending) {
 int main() {
   using usp_restart_confirm_text::Label;
   const char *named[3][2] = {
-      {"ПЕРЕЗАПУСК", "ЩЕ РАЗ?"},
-      {"ПЕРЕЗАПУСК", "ЕЩЁ РАЗ?"},
-      {"RESTART", "CONFIRM?"},
+      {"Перезапуск", "Ще раз?"},
+      {"Перезапуск", "Ещё раз?"},
+      {"Restart", "Confirm?"},
   };
   unsigned callback = 0;
   unsigned named_checked = 0;

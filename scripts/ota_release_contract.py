@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import struct
 
+from ota_profile import validate_private_profile
+
 APP_DESC_OFFSET = 0x20
 APP_DESC_MAGIC = 0xABCD5432
 APP_DESC_VERSION_OFFSET = APP_DESC_OFFSET + 16
@@ -89,17 +91,7 @@ def inspect_image(path: Path, device: str, project: str, version: str) -> dict[s
 
 def ensure_private_profile(config: Path, text: str) -> None:
     """Reject public/provisioning profiles and incomplete rollback policy."""
-    if "public-first-flash" in config.name or "name_add_mac_suffix: true" in text:
-        raise RuntimeError("public first-flash profile must never be used as an update image")
-    required = (
-        ("enable_ota_rollback: true", "ESP-IDF OTA rollback"),
-        ("safe_mode:", "safe mode"),
-        ("ota: false", "disabled browser OTA"),
-        ("web_server_password", "private authenticated Web profile"),
-    )
-    for token, label in required:
-        if token not in text:
-            raise RuntimeError(f"private OTA source missing {label}")
+    validate_private_profile(config, text)
 
 
 def build_manifest(config: Path, image: Path, trust_path: Path) -> dict[str, object]:

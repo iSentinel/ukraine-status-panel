@@ -101,3 +101,13 @@ add_executable(settings_sections settings_sections.cpp)
 target_include_directories(settings_sections PRIVATE "${USP_PROJECT_ROOT}/include" shims)
 target_compile_features(settings_sections PRIVATE cxx_std_17)
 target_link_libraries(settings_sections PRIVATE lvgl m)
+
+if(USP_R43316_TRANSITION_HOST)
+  add_executable(r43316_transition_host transition_swipe.cpp)
+  target_include_directories(r43316_transition_host PRIVATE
+    "${USP_PROJECT_ROOT}/include" "${USP_PROJECT_ROOT}/tests/future/r43316")
+  target_compile_features(r43316_transition_host PRIVATE cxx_std_17)
+  target_compile_options(r43316_transition_host PRIVATE -fno-pie)
+  target_link_options(r43316_transition_host PRIVATE -no-pie)
+  target_link_libraries(r43316_transition_host PRIVATE lvgl m)
+endif()

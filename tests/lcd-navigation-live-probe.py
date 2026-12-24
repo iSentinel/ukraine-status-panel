@@ -15,7 +15,7 @@ from history_native_api_common import build_client, verify_device
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "firmware/ukraine-status-panel.yaml"
 STATE = re.compile(
-    r"LCD_NAV page=(\d+) visible=(\S+) buttons=7 weather=([^\r\n\x1b]+)"
+    r"LCD_NAV page=(\d+) visible=(\S+) buttons=8 weather=([^\r\n\x1b]+)"
 )
 
 

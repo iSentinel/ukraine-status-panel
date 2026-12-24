@@ -8,16 +8,19 @@ from firmware_version_guard import canonical_firmware_version
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = re.compile(r'firmware_version:\s*"0\.115\.\d+-dev"')
+PIN = re.compile(r'firmware_version:\s*"(?P<version>0\.115\.\d+-dev)"')
 
 
 def pinned_files() -> list[str]:
     """Return test scripts containing a literal current-version marker."""
     matches = []
+    current = canonical_firmware_version()
     for path in sorted((ROOT / "tests").glob("*.py")):
         if path.name == Path(__file__).name:
             continue
-        if PIN.search(path.read_text()):
+        # Frozen migration tests may legitimately assert historic versions.
+        if any(match.group("version") == current
+               for match in PIN.finditer(path.read_text())):
             matches.append(path.name)
     return matches
 

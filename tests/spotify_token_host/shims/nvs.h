@@ -35,7 +35,8 @@ inline void nvs_close(nvs_handle_t handle) {
   assert(nvs_fixture::handles.erase(handle)==1);++nvs_fixture::closes;
 }
 inline std::string nvs_fixture_key(nvs_handle_t handle,const char *key) {
-  assert(nvs_fixture::handles.count(handle)==1 && (std::strcmp(key,"session_v1")==0 || std::strcmp(key,"local_key_v1")==0));
+  assert(nvs_fixture::handles.count(handle)==1 && (std::strcmp(key,"session_v1")==0 || std::strcmp(key,"local_key_v1")==0 ||
+                                                    std::strcmp(key,"client_v1")==0));
   return nvs_fixture::handles.at(handle)+"/"+key;
 }
 inline esp_err_t nvs_get_blob(nvs_handle_t handle,const char *key,void *output,size_t *bytes) {

@@ -118,6 +118,8 @@ void OptionalSHT4XComponent::read_measurement_() {
   const float temperature = -45.0f + 175.0f * float(data[0]) / RAW_MAX;
   const float humidity_raw = -6.0f + 125.0f * float(data[1]) / RAW_MAX;
   const float humidity = std::clamp(humidity_raw, 0.0f, 100.0f);
+  // Capture both values before either publication triggers an LCD refresh.
+  this->last_good_reading_ = Reading{temperature, humidity, millis_64()};
   if (this->temperature_sensor_ != nullptr) {
     this->temperature_sensor_->publish_state(temperature);
   }

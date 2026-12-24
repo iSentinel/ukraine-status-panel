@@ -36,8 +36,8 @@ def main() -> int:
         "__pycache__",
         "*.pyc",
         "*.pyo",
-        "/opt/esphome-2026.10.1/bin/esphome",
-        'EXPECTED_ESPHOME_VERSION="2026.10.1"',
+        "/opt/esphome-2026.10.2/bin/esphome",
+        'EXPECTED_ESPHOME_VERSION="2026.10.2"',
     )
     for needle in needles:
         if needle not in text:

@@ -20,14 +20,14 @@ def fixture():
 
 
 def require_consumers(text):
-    """Require only the exact map page and its thirty caption bindings."""
+    """Require only the exact map page and its twenty-four caption bindings."""
     assert "include/usp_map_page_text.h" in text
     start = text.index("  - id: localize_page_map\n")
     end = text.index("\n  - id:", start + 5)
     block = text[start:end]
     mapping = json.loads(CONSUMERS.read_text())
-    assert len(mapping) == 10
-    assert block.count("usp_map_page_text::label(") == 30
+    assert len(mapping) == 8
+    assert block.count("usp_map_page_text::label(") == 24
     branches = block.split("      - if:")
     assert len(branches) == 4
     for language, branch in enumerate(branches[1:]):

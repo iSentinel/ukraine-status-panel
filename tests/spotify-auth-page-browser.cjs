@@ -237,7 +237,8 @@ async function layout(browser,language,width) {
     assert.equal(await f.page.locator("#client").evaluate(e=>e===document.activeElement),true);
     const bounds=await f.page.evaluate(()=>({
       overflow:document.documentElement.scrollWidth>innerWidth,
-      small:[...document.querySelectorAll("button,input,textarea")].filter(e=>e.getBoundingClientRect().height<48).map(e=>e.id),
+      // Hidden controls are not tap targets; only visible ones must be 48 px high.
+      small:[...document.querySelectorAll("button,input,textarea")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<48).map(e=>e.id),
       labels:[...document.querySelectorAll("input,textarea")].every(e=>!!document.querySelector('label[for="'+e.id+'"]'))
     }));
     assert.deepEqual(bounds,{overflow:false,small:[],labels:true});
@@ -311,12 +312,65 @@ async function malformedApplication(browser) {
     } finally {await finish(f);}
   }
 }
+/** A new owner sees the setup steps, a fixed return address and an empty Client ID. */
+async function firstSetup(browser) {
+  for (const language of ["uk","ru","en"]) {
+    const f=await fixture(browser,{language,application:{client_id:"",redirect_uri:REDIRECT}});
+    try {
+      assert.equal(await f.page.locator("#setup").isVisible(),true);
+      assert.equal(await f.page.locator("#redirect").inputValue(),REDIRECT);
+      assert.equal(await f.page.locator("#redirect").evaluate(e=>e.readOnly),true);
+      assert.equal(await f.page.locator("#copy-redirect").isVisible(),true);
+      assert.equal(await f.page.locator("#change-app").isVisible(),false);
+      assert.match(await f.page.locator("#docs").getAttribute("href"),
+        new RegExp("SPOTIFY_SETUP_"+{uk:"UA",ru:"RU",en:"EN"}[language]+"\\.md$"));
+      await f.page.locator("#copy-redirect").click();
+      assert.equal(await f.page.locator("#hint").isVisible(),true);
+      await f.page.locator("#client").fill("ownerApp42");
+      const popupWait=f.page.waitForEvent("popup");
+      await f.page.locator("#connect").click();
+      const popup=await popupWait;
+      await popup.waitForURL(u=>u.origin==="https://accounts.spotify.com");
+      assert.deepEqual(f.posts.find(p=>p.name==="begin").fields,{client_id:"ownerApp42",redirect_uri:REDIRECT});
+    } finally {await finish(f);}
+  }
+}
+/** A configured panel hides the fields but lets the owner switch to another app. */
+async function changeApplication(browser) {
+  const f=await fixture(browser,{application:{client_id:"registeredPublicApp123",redirect_uri:REDIRECT}});
+  try {
+    assert.equal(await f.page.locator("#setup").isVisible(),false);
+    await f.page.locator("#change-app").click();
+    assert.equal(await f.page.locator("#application-fields").isVisible(),true);
+    assert.equal(await f.page.locator("#setup").isVisible(),true);
+    assert.equal(await f.page.locator("#change-app").isVisible(),false);
+    assert.equal(f.posts.length,0);
+  } finally {await finish(f);}
+}
+
+/** While connected, the cancel button signs out so the user can sign in again. */
+async function signOut(browser) {
+  for (const [language,label] of [["en","Sign out"],["ru","Выйти"],["uk","Вийти"]]) {
+    const f=await fixture(browser,{language,state:"connected",application:{client_id:"registeredPublicApp123",redirect_uri:REDIRECT}});
+    try {
+      const button=f.page.locator("#cancel");
+      assert.equal(await button.isDisabled(),false);
+      assert.equal(await button.textContent(),label);
+      assert.equal(await f.page.locator("#connect").isDisabled(),true);
+      await button.click();
+      await f.page.waitForFunction(()=>document.getElementById("status").dataset.state==="idle");
+      assert.ok(f.posts.some(post=>post.name==="cancel"));
+      assert.equal(await f.page.locator("#connect").isDisabled(),false);
+    } finally {await finish(f);}
+  }
+}
 
 async function main() {
   const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
   const completed=[];
   try {
-    for(const [name,run] of [["registered-login",()=>registeredLogin(browser)],["registered-draft",()=>registeredDraft(browser)],["malformed-application",()=>malformedApplication(browser)],["unavailable",()=>unavailable(browser)],["popup-code",()=>popupSuccess(browser)],
+    for(const [name,run] of [["registered-login",()=>registeredLogin(browser)],["registered-draft",()=>registeredDraft(browser)],["malformed-application",()=>malformedApplication(browser)],
+      ["first-setup",()=>firstSetup(browser)],["change-application",()=>changeApplication(browser)],["sign-out",()=>signOut(browser)],["unavailable",()=>unavailable(browser)],["popup-code",()=>popupSuccess(browser)],
       ["popup-denial",()=>popupSuccess(browser,true)],["manual",()=>manual(browser)],
       ["lost-begin",()=>lost(browser,"begin")],["lost-callback",()=>lost(browser,"callback")],
       ["stale-status",()=>staleStatus(browser)],["bad-url",()=>badUrl(browser)],["navigated-opener",()=>navigatedOpener(browser)]]) {

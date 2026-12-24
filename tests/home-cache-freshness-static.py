@@ -50,10 +50,12 @@ def check_yaml_key() -> None:
         "Home cache key lacks current minute",
     )
     calls = YAML.count("set_home_native_frame_data_key(data_key)")
-    if calls != 2:
+    if calls != 1:
         raise AssertionError(
-            f"expected capture+present data-key calls, got {calls}"
+            f"expected dormant capture-only data-key call, got {calls}"
         )
+    if "present_home_native_frame_cache()" in YAML:
+        raise AssertionError("runtime Home cache presentation returned")
 
 
 def check_source_generation() -> None:

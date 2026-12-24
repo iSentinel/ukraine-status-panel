@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="${USP_PRODUCTION_CONFIG:-$ROOT/firmware/ukraine-status-panel-production.yaml}"
-PINNED_ESPHOME_BIN="/opt/esphome-2026.10.1/bin/esphome"
-EXPECTED_ESPHOME_VERSION="2026.10.1"
+PINNED_ESPHOME_BIN="/opt/esphome-2026.10.2/bin/esphome"
+EXPECTED_ESPHOME_VERSION="2026.10.2"
 if [[ -z "${ESPHOME_BIN:-}" ]]; then
   if [[ -x "$PINNED_ESPHOME_BIN" ]]; then
     ESPHOME_BIN="$PINNED_ESPHOME_BIN"
@@ -14,6 +14,9 @@ if [[ -z "${ESPHOME_BIN:-}" ]]; then
 fi
 LOCK_FILE="${USP_PRODUCTION_BUILD_LOCK:-$ROOT/.work-state/production-build.lock}"
 MODE=compile
+if ! [[ -v USP_PRODUCTION_CONFIG ]] && [[ -f "$ROOT/.work-state/active-firmware-release.json" ]]; then
+  echo "NOTICE: default is legacy .415; for current .433 use scripts/compile-active-release.sh" >&2
+fi
 
 usage() {
   cat <<EOF
@@ -52,9 +55,7 @@ source_fingerprint() {
           -type f ! -name '*.pyc' ! -name '*.pyo' -print0
       fi
     done
-    if [[ -f "$secrets" ]]; then
-      printf "%s\0" "$secrets"
-    fi
+    [[ -f "$secrets" ]] && printf "%s\0" "$secrets"
   } | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d" " -f1
 }
 

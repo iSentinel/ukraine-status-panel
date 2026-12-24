@@ -200,6 +200,12 @@ class WebServerBase final {
    * endpoints that should respect web server authentication, use add_handler().
    */
   void add_handler_without_auth(AsyncWebHandler *handler);
+  /**
+   * Same as add_handler_without_auth(), but the handler is asked before every
+   * other handler. The setup access point uses it: while the access point is
+   * on, the portal answers every request itself and the Web UI stays closed.
+   */
+  void add_first_handler_without_auth(AsyncWebHandler *handler);
 
   void set_port(uint16_t port) { port_ = port; }
   uint16_t get_port() const { return port_; }

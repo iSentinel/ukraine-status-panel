@@ -32,11 +32,17 @@ def build_source() -> str:
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
+#include "neptun_freshness_policy.h"
+using namespace esphome::usp_neptun;
 static uint32_t fake_ms;
 static uint32_t millis() { return fake_ms; }
 class NeptunClient {
  public:
-  struct Snapshot { bool valid{true}; uint32_t received_ms{}; };
+  struct Snapshot {
+    bool valid{true};
+    uint32_t received_ms{};
+    uint32_t threat_server_epoch{};
+  };
   mutable std::mutex state_mutex_;
   Snapshot snapshot_{};
   uint32_t stale_after_ms_{3000};
@@ -59,11 +65,16 @@ class OutageClient {
     checks = r"""
 static void neptun_wrap() {
   NeptunClient c;
+  c.snapshot_.threat_server_epoch = threat_now_epoch();
   c.snapshot_.received_ms = UINT32_MAX - 1000U;
   fake_ms = 1000U; assert(!c.stale());       // elapsed 2001
   fake_ms = 1999U; assert(!c.stale());       // elapsed 3000 exact boundary
   fake_ms = 2000U; assert(c.stale());        // elapsed 3001
   c.snapshot_.valid = false; assert(c.stale());
+  c.snapshot_.valid = true;
+  c.snapshot_.received_ms = fake_ms;
+  c.snapshot_.threat_server_epoch = 0;
+  assert(c.stale());                         // Missing source time is not LIVE.
 }
 static void outage_wrap() {
   OutageClient c;
@@ -89,6 +100,7 @@ def main() -> None:
         subprocess.run([
             shutil.which("g++") or "g++", "-std=c++17", "-Wall", "-Wextra",
             "-Werror", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+            "-I", str(ROOT / "components/usp_neptun"),
             str(source), "-o", str(binary),
         ], check=True)
         result = subprocess.run([str(binary)], text=True, capture_output=True, check=False)

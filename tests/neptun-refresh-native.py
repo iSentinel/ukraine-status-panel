@@ -68,6 +68,9 @@ def scheduling_methods() -> str:
     text = (ROOT / "components/usp_neptun/neptun_client.cpp").read_text()
     start = text.index("void NeptunClient::schedule_success_() {")
     end = text.index("NeptunClient::Snapshot NeptunClient::snapshot_copy_()", start)
+    extra = text.find("NeptunClient::Snapshot NeptunClient::snapshot() const", start, end)
+    if extra >= 0:
+        end = extra
     return text[start:end]
 
 

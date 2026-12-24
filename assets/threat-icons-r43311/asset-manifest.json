@@ -1,0 +1,18 @@
+{
+  "type": "BINARY",
+  "dimensions": [
+    24,
+    24
+  ],
+  "kinds": {
+    "uav": "b733bce18939599d18f11efcba097c564ad7190fb209d32fdfa0f08e643627ee",
+    "fpv": "b2234dbef2e26aa862ac2a19cd2d322e2afc5b87655e38296695e40bba36993f",
+    "recon": "a8c379e2f85ac6a8582de020d72d2dd8066fad96f8bc1d3e8df35a1ce032098c",
+    "missile": "2fd52fb1fe4f054721b76bac1c438ae86d99152e4c1271d12a144287b703bfcc",
+    "ballistic": "8a0824084fa7b24bdcf4eb0041f145ab53b5482d5976c2ed7d4301a0a62d0764",
+    "kab": "724ff3d561356a08edfd1ef5d49a620ff96ba7ef61a2cdede6bfda138fdfdab0",
+    "mig31k": "b530acac45dd6ea991f750be0b382398e72ce68ff42f05ec7f6e1ecd8ca07b58",
+    "unknown": "7b1c89a8d8928d539b5988998932412043af561db74fb6e3cf6f4370f74d2455"
+  },
+  "palette": "runtime_recolor"
+}

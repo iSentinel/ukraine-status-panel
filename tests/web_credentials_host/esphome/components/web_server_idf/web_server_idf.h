@@ -4,6 +4,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 enum http_method { HTTP_GET, HTTP_POST, HTTP_HEAD, HTTP_OPTIONS, HTTP_PUT, HTTP_PATCH, HTTP_DELETE };
 class AsyncWebServerRequest {
  public:
@@ -55,7 +56,10 @@ class AsyncWebServer {
   explicit AsyncWebServer(uint16_t) {}
   void begin() {}
   void end() {}
-  void addHandler(AsyncWebHandler *handler) { last_handler = handler; }
+  // Handlers in the order the server asks them.
+  std::vector<AsyncWebHandler *> handlers;
+  void addHandler(AsyncWebHandler *handler) { last_handler = handler; handlers.push_back(handler); }
+  void addHandlerFirst(AsyncWebHandler *handler) { handlers.insert(handlers.begin(), handler); }
 };
 class DefaultHeaders {
  public:

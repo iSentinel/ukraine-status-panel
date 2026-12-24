@@ -1,0 +1,15 @@
+# Small picture of one threat type on the full-screen map.
+# It starts hidden; the map code picks the picture, moves and shows it.
+#
+# Variables:
+#   index - marker number, counted from 0
+image:
+  id: fullscreen_threat_glyph_${index}
+  src: threat_icon_unknown_24
+  x: 0
+  y: 0
+  hidden: true
+  clickable: false
+  scrollable: false
+  image_recolor: 0xF5BE26
+  image_recolor_opa: cover

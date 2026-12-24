@@ -9,16 +9,27 @@ enum : uint8_t {
   STANDARD = 0,
   ACCESSIBLE = 1,
   MONO = 2,
+  // E3 "calm map": regions without an alert share one dark colour, so
+  // colour on the map appears only where there is a threat.
+  CALM = 3,
 };
 
 inline uint8_t sanitize_mode(uint8_t mode) {
-  return mode <= static_cast<uint8_t>(MONO)
+  return mode <= static_cast<uint8_t>(CALM)
       ? mode : static_cast<uint8_t>(STANDARD);
 }
 
 inline uint32_t color_hex(uint32_t standard, uint8_t mode) {
   mode = sanitize_mode(mode);
   if (mode == STANDARD) return standard;
+
+  if (mode == CALM) {
+    switch (standard) {
+      case 0x34424E: return 0x2B3138;  // no data: neutral dark gray
+      case 0x1F8A4C: return 0x1B3A57;  // clear: calm dark blue
+      default: return standard;        // every threat keeps its colour
+    }
+  }
 
   if (mode == ACCESSIBLE) {
     switch (standard) {

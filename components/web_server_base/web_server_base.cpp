@@ -21,5 +21,17 @@ void WebServerBase::add_handler_without_auth(AsyncWebHandler *handler) {
   }
 }
 
+void WebServerBase::add_first_handler_without_auth(AsyncWebHandler *handler) {
+  this->handlers_.insert(this->handlers_.begin(), handler);
+  if (this->server_ == nullptr) {
+    return;  // init() adds the handlers later in this same order
+  }
+#if USE_ESP32
+  this->server_->addHandlerFirst(handler);
+#else
+  this->server_->addHandler(handler);  // other platforms keep the old order
+#endif
+}
+
 }  // namespace esphome::web_server_base
 #endif

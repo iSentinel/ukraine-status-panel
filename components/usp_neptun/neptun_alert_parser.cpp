@@ -115,7 +115,10 @@ void AlertScanner::feed(const char *data, size_t len) {
   if (data == nullptr || len == 0 || result_.overflow) return;
   result_.bytes += static_cast<uint32_t>(len);
   if (result_.bytes > MAX_BODY_BYTES) { result_.overflow = true; return; }
-  for (size_t index = 0; index < len; ++index) process_(data[index]);
+  for (size_t index = 0; index < len; ++index) {
+    schema_.feed(data[index]);
+    process_(data[index]);
+  }
 }
 
 void AlertScanner::reset_token_() {

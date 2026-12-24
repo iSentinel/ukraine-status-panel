@@ -61,7 +61,7 @@ def main():
     ).read_text()
     assert "usp_spotify_auth:\n  id: spotify_auth_api" in private
     assert "application_client_id: !secret spotify_client_id" in private
-    assert "application_redirect_uri: \"https://spotify-callback.example.invalid/\"" in private
+    assert "application_redirect_uri: \"https://alerts.example.invalid/\"" in private
     assert (
         "usp_spotify_auth:\n" not in public
         and "- usp_spotify_auth\n" not in public
@@ -77,12 +77,12 @@ def main():
     assert "sizeof(SpotifyAuthApi) <= 4096" in header
     assert "esp_http_client" not in source and "preferences" not in source
     assert "query_not_allowed" in source and "no-store" in source
-    assert "application_matches_(form)" in source
+    assert "application_accepts_(form)" in source
     assert "set_application_client_id" in header
     assert "application_client_id" not in public and "spotify_client_id" not in public
     page = (ROOT / "firmware/webui/spotify-auth/page.js").read_text()
     assert "data.application" in page and "applyApplication" in page
-    assert "spotify-callback.example.invalid" not in page
+    assert "alerts.example.invalid" not in page
     logger.info(
         "SPOTIFY_AUTH_ADAPTER_STATIC=PASS validator6 private_only auth_middleware PSRAM trylock"
     )

@@ -1,0 +1,23 @@
+# Round letter badge of one threat on the full-screen map.
+# It starts hidden; the map code moves it, sets the letter and shows it.
+#
+# Variables:
+#   index - marker number, counted from 0
+label:
+  id: fullscreen_threat_marker_${index}
+  x: 0
+  y: 0
+  width: 28
+  height: 24
+  hidden: true
+  clickable: false
+  scrollable: false
+  radius: 12
+  bg_color: 0x07111F
+  bg_opa: 100%
+  border_width: 2
+  border_color: 0xF5BE26
+  text: "U"
+  text_font: usp_i18n_18
+  text_color: 0xF5BE26
+  text_align: CENTER

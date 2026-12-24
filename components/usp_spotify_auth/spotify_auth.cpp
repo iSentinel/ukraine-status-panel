@@ -25,27 +25,47 @@ using usp_spotify_auth_form::MAX_BODY;
 using usp_spotify_auth_return::Status;
 }
 
-/** Registered metadata is bounded, HTTPS-only and safe for status JSON. */
-bool SpotifyAuthApi::application_configured_() const {
-  const std::string_view client(this->application_client_id_.data());
+/** The return page is fixed at build time: HTTPS-only and safe for status JSON. */
+bool SpotifyAuthApi::redirect_configured_() const {
   const std::string_view redirect(this->application_redirect_uri_.data());
-  if (!usp_spotify_pkce::valid_client_id(client) ||
-      !usp_spotify_auth_return::valid_redirect(redirect)) return false;
+  if (!usp_spotify_auth_return::valid_redirect(redirect)) return false;
   for (const char ch : redirect)
     if (ch == '"' || ch == '\\') return false;
   return true;
 }
 
-bool SpotifyAuthApi::application_matches_(const Form &form) const {
-  return this->application_configured_() &&
-      form.client_id == std::string_view(this->application_client_id_.data()) &&
+/** The Client ID comes from the build or from the owner's entry in the Web UI. */
+bool SpotifyAuthApi::client_configured_() const {
+  return usp_spotify_pkce::valid_client_id(this->application_client_id_.data());
+}
+
+/**
+ * Any valid public Client ID is accepted, so every owner can use their own
+ * Spotify app. The return page must still match the panel's address exactly.
+ */
+bool SpotifyAuthApi::application_accepts_(const Form &form) const {
+  return this->redirect_configured_() && usp_spotify_pkce::valid_client_id(form.client_id) &&
       form.redirect_uri == std::string_view(this->application_redirect_uri_.data());
+}
+
+/** A Client ID saved from the Web UI replaces the optional build-time value. */
+void SpotifyAuthApi::load_saved_client_() {
+  std::array<char, usp_spotify_pkce::MAX_CLIENT_ID + 1> saved{};
+  if (this->session_storage_.load_client(saved.data(), saved.size()) &&
+      usp_spotify_pkce::valid_client_id(saved.data()))
+    this->application_client_id_ = saved;
+}
+
+/** Keep a new Client ID across restarts; it is public, so it is stored as is. */
+bool SpotifyAuthApi::save_client_(std::string_view client) {
+  return this->session_persistence_ready_ && this->session_storage_.save_client(client);
 }
 
 /** Register only behind the existing private Digest/Origin middleware. */
 void SpotifyAuthApi::setup() {
 #ifdef USE_WEBSERVER_AUTH
-  if (!this->application_configured_()) {
+  // The Client ID may be empty here: the owner enters it later in the Web UI.
+  if (!this->redirect_configured_()) {
     this->mark_failed();
     return;
   }
@@ -73,10 +93,13 @@ bool SpotifyAuthApi::setup_persistence_() {
   this->session_workspace_=allocator.make_unique();
   if (!this->session_workspace_) return false;
   this->session_vault_.set_workspace(this->session_workspace_.get());
-  if (!this->session_key_configured_ || !this->session_storage_.setup() ||
-      !this->session_crypto_.setup(this->session_storage_,this->session_key_id_)) return false;
+  if (!this->session_key_configured_ || !this->session_storage_.setup()) return false;
+  this->load_saved_client_();
+  if (!this->session_crypto_.setup(this->session_storage_,this->session_key_id_)) return false;
   this->session_vault_.set_key_id(this->session_crypto_.active_key_id());
-  return this->session_persistence_.configure(this->application_client_id_.data());
+  // Without a Client ID there is no account to restore yet; sign-in sets it.
+  return !this->client_configured_() ||
+      this->session_persistence_.configure(this->application_client_id_.data());
 }
 
 /** Never wait for an HTTP callback from the rendering/main task. */
@@ -95,7 +118,7 @@ void SpotifyAuthApi::loop() {
 void SpotifyAuthApi::dump_config() {
   ESP_LOGCONFIG(TAG, "Local authorization registered=%s; application=%s; token worker=%s",
                 YESNO(this->registered_.load(std::memory_order_acquire)),
-                YESNO(this->application_configured_()),
+                YESNO(this->redirect_configured_() && this->client_configured_()),
                 YESNO(this->worker_running_.load(std::memory_order_acquire)));
 }
 
@@ -108,6 +131,11 @@ Route SpotifyAuthApi::route_(Request *request) const {
   if (url == "/usp/spotify/auth/page.css") return Route::PAGE_CSS;
   if (url == "/usp/spotify/auth/return.js") return Route::RETURN_JS;
   if (url == "/usp/spotify/auth/status") return Route::STATUS;
+  if (url == "/usp/spotify/player/status") return Route::PLAYER_STATUS;
+  if (url == "/usp/spotify/player/play") return Route::PLAYER_PLAY;
+  if (url == "/usp/spotify/player/pause") return Route::PLAYER_PAUSE;
+  if (url == "/usp/spotify/player/next") return Route::PLAYER_NEXT;
+  if (url == "/usp/spotify/player/previous") return Route::PLAYER_PREVIOUS;
   if (url == "/usp/spotify/auth/begin") return Route::BEGIN;
   if (url == "/usp/spotify/auth/callback") return Route::CALLBACK;
   if (url == "/usp/spotify/auth/cancel") return Route::CANCEL;
@@ -184,6 +212,17 @@ void SpotifyAuthApi::handleRequest(Request *request) {
     else this->respond_(request, 405, "{\"ok\":false,\"error\":\"method_not_allowed\"}");
   } else if (route == Route::STATUS && request->method() == HTTP_GET) {
     this->status_(request);
+  } else if (route == Route::PLAYER_STATUS && request->method() == HTTP_GET) {
+    this->player_status_(request);
+  } else if (route == Route::PLAYER_STATUS) {
+    this->respond_(request, 405, "{\"ok\":false,\"error\":\"method_not_allowed\"}");
+  } else if (this->player_control_route_(route)) {
+    if (request->method() != HTTP_POST)
+      this->respond_(request, 405, "{\"ok\":false,\"error\":\"method_not_allowed\"}");
+    else if (request->contentLength() != 0)
+      this->respond_(request, 400, "{\"ok\":false,\"error\":\"body_not_allowed\"}");
+    else
+      this->player_control_(request, route);
   } else if (route == Route::STATUS || request->method() != HTTP_POST) {
     this->respond_(request, 405, "{\"ok\":false,\"error\":\"method_not_allowed\"}");
   } else if (!this->plain_body_(request) || !this->complete_body_(request)) {
@@ -218,7 +257,7 @@ void SpotifyAuthApi::dispatch_(Request *request, Route route, const Form &form) 
     this->exchange_.cancel();
     this->playback_state_ = {};
     this->clear_stage4_state_();
-    this->artwork_cache_.select(this->generation(),{});
+    this->artwork_cache_.select(this->generation(),0,{});
     this->accepted_at_ = 0;
     this->worker_phase_ = usp_spotify_tokens::Phase::IDLE;
     this->respond_(request, 200, "{\"ok\":true,\"state\":\"idle\"}");
@@ -227,7 +266,7 @@ void SpotifyAuthApi::dispatch_(Request *request, Route route, const Form &form) 
 
 /** No new RNG work or replacement while a session or one-time code is active. */
 void SpotifyAuthApi::begin_(Request *request, const Form &form) {
-  if (!this->application_matches_(form)) {
+  if (!this->application_accepts_(form)) {
     this->respond_(request, 400, "{\"ok\":false,\"error\":\"invalid_configuration\"}");
     return;
   }
@@ -238,9 +277,16 @@ void SpotifyAuthApi::begin_(Request *request, const Form &form) {
     this->respond_(request, 409, "{\"ok\":false,\"error\":\"authorization_active\"}");
     return;
   }
-  if (!this->clear_session_and_advance_()) {
+  // A new Client ID means a new Spotify app: save it, then forget the old account.
+  const bool changed = form.client_id != std::string_view(this->application_client_id_.data());
+  if (changed && !this->save_client_(form.client_id)) {
+    this->respond_(request, 503, "{\"ok\":false,\"error\":\"session_unavailable\"}");
+    return;
+  }
+  if (!this->clear_session_and_advance_(changed ? form.client_id : std::string_view{})) {
     this->respond_(request,503,"{\"ok\":false,\"error\":\"session_clear_busy\"}");return;
   }
+  if (changed) usp_spotify_auth_return::copy_field(this->application_client_id_, form.client_id);
   usp_spotify_pkce::Session prepared;
   const bool generated = usp_spotify_pkce::begin(&prepared, now);
   const bool adopted = generated && this->exchange_.adopt(
@@ -252,7 +298,7 @@ void SpotifyAuthApi::begin_(Request *request, const Form &form) {
   }
   this->playback_state_ = {};
   this->clear_stage4_state_();
-  this->artwork_cache_.select(this->generation(),{});
+  this->artwork_cache_.select(this->generation(),0,{});
   this->worker_phase_ = usp_spotify_tokens::Phase::IDLE;
   const auto url = this->exchange_.authorization_url(now);
   const std::string body = "{\"ok\":true,\"authorize_url\":\"" + url + "\"}";
@@ -311,6 +357,57 @@ void SpotifyAuthApi::status_(Request *request) {
   this->respond_(request, 200, body.c_str());
 }
 
+bool SpotifyAuthApi::player_control_route_(Route route) {
+  return route == Route::PLAYER_PLAY || route == Route::PLAYER_PAUSE ||
+      route == Route::PLAYER_NEXT || route == Route::PLAYER_PREVIOUS;
+}
+
+void SpotifyAuthApi::player_status_(Request *request) {
+  usp_spotify_playback_worker::PlaybackState playback{};
+  PlaybackPhase phase = PlaybackPhase::IDLE;
+  usp_spotify_controls::ControlView controls{};
+  if (!this->copy_playback(&playback, &phase) || !this->copy_controls(&controls)) {
+    this->respond_(request, 503, "{\"ok\":false,\"error\":\"busy\"}");
+    return;
+  }
+  const bool connected = phase == PlaybackPhase::CONNECTED;
+  const bool snapshot = connected &&
+      playback.kind == usp_spotify_playback::ResponseKind::JSON &&
+      playback.snapshot.valid;
+  const bool active = snapshot && playback.snapshot.device_active;
+  const bool restricted = !snapshot || playback.snapshot.restricted;
+  const bool playing = snapshot && playback.snapshot.is_playing;
+  const bool command_busy = controls.phase != usp_spotify_controls::Phase::IDLE;
+  const std::string body = std::string("{\"ok\":true,\"connected\":") +
+      (connected ? "true" : "false") + ",\"snapshot_valid\":" +
+      (snapshot ? "true" : "false") + ",\"active_device\":" +
+      (active ? "true" : "false") + ",\"restricted\":" +
+      (restricted ? "true" : "false") + ",\"playing\":" +
+      (playing ? "true" : "false") + ",\"allowed_mask\":" +
+      std::to_string(controls.allowed_mask) + ",\"command_busy\":" +
+      (command_busy ? "true" : "false") + ",\"outcome\":" +
+      std::to_string(static_cast<unsigned>(controls.outcome)) + "}";
+  this->respond_(request, 200, body.c_str());
+}
+
+void SpotifyAuthApi::player_control_(Request *request, Route route) {
+  usp_spotify_controls::Command command = usp_spotify_controls::Command::PLAY;
+  switch (route) {
+    case Route::PLAYER_PLAY: command = usp_spotify_controls::Command::PLAY; break;
+    case Route::PLAYER_PAUSE: command = usp_spotify_controls::Command::PAUSE; break;
+    case Route::PLAYER_NEXT: command = usp_spotify_controls::Command::NEXT; break;
+    case Route::PLAYER_PREVIOUS: command = usp_spotify_controls::Command::PREVIOUS; break;
+    default:
+      this->respond_(request, 404, "{\"ok\":false,\"error\":\"not_found\"}");
+      return;
+  }
+  if (!this->request_control(command)) {
+    this->respond_(request, 409, "{\"ok\":false,\"error\":\"unavailable\"}");
+    return;
+  }
+  this->respond_(request, 202, "{\"ok\":true,\"queued\":true}");
+}
+
 /** The existing authenticated handler serves gzip directly from immutable flash. */
 void SpotifyAuthApi::asset_(Request *request, Route route) {
   const uint8_t *data = nullptr;
@@ -360,15 +457,22 @@ bool SpotifyAuthApi::publish(uint32_t generation, usp_spotify_tokens::Phase phas
   this->worker_phase_ = phase;
   if (phase != usp_spotify_tokens::Phase::CONNECTED) {
     this->clear_stage4_state_();
-    this->artwork_cache_.select(generation,{});
+    // Token refresh keeps the current track cover in the same session.
+    if (phase == usp_spotify_tokens::Phase::EXCHANGING)
+      this->artwork_cache_.retain(generation);
+    else
+      this->artwork_cache_.select(generation,0,{});
   }
   return true;
 }
 
-/** Persisted logout/new-auth transition is atomic with respect to worker vault I/O. */
-bool SpotifyAuthApi::clear_session_and_advance_() {
+/**
+ * Persisted logout/new-auth transition is atomic with respect to worker vault I/O.
+ * A non-empty client switches the vault to that Client ID in the same step.
+ */
+bool SpotifyAuthApi::clear_session_and_advance_(std::string_view client) {
   if (!this->session_persistence_ready_) return false;
-  return this->session_persistence_.clear_then_advance(nullptr);
+  return this->session_persistence_.clear_then_advance(nullptr, client);
 }
 
 /** Each button submits one action; an unavailable or busy permission check fails closed. */
@@ -402,8 +506,17 @@ bool SpotifyAuthApi::publish(
   const bool permitted = state.kind == usp_spotify_playback::ResponseKind::JSON &&
       snapshot.valid && snapshot.has_item && !snapshot.private_session;
   const size_t url_size = strnlen(snapshot.image_url.data(),snapshot.image_url.size());
-  this->artwork_cache_.select(generation,
-      permitted ? std::string_view(snapshot.image_url.data(),url_size) : std::string_view{});
+  const bool clear_cover = snapshot.private_session ||
+      state.kind == usp_spotify_playback::ResponseKind::REAUTH ||
+      state.kind == usp_spotify_playback::ResponseKind::FORBIDDEN;
+  if (permitted || clear_cover) {
+    this->artwork_cache_.select(
+        generation, permitted ? snapshot.media_key : 0,
+        permitted ? std::string_view(snapshot.image_url.data(),url_size) : std::string_view{});
+  } else {
+    // A missing or failed poll is not evidence that the track changed.
+    this->artwork_cache_.retain(generation);
+  }
   lock.unlock();
   this->control_coordinator_.facts(generation, usp_spotify_controls::playback_facts(state));
   if (this->stage4_coordinator_) {
@@ -452,6 +565,7 @@ void SpotifyAuthApi::clear_stage4_state_() {
   if(this->stage4_state_)this->stage4_state_->clear();
   this->devices_refresh_requested_.store(false,std::memory_order_release);
   this->queue_refresh_requested_.store(false,std::memory_order_release);
+  this->library_refresh_requested_.store(0,std::memory_order_release);
 }
 
 bool SpotifyAuthApi::request_devices_refresh() {
@@ -472,6 +586,33 @@ bool SpotifyAuthApi::request_queue_refresh() {
   if(!this->stage4_coordinator_->api_ready(millis()))return false;
   bool expected=false;
   return this->queue_refresh_requested_.compare_exchange_strong(expected,true,std::memory_order_acq_rel);
+}
+
+bool SpotifyAuthApi::request_library_refresh(usp_spotify_library_lists::Kind kind) {
+  if(this->stop_worker_.load(std::memory_order_acquire)||!this->stage4_coordinator_)return false;
+  std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
+  if(!lock.owns_lock()||this->worker_phase_!=usp_spotify_tokens::Phase::CONNECTED)return false;
+  lock.unlock();
+  if(!this->stage4_coordinator_->api_ready(millis()))return false;
+  // The newest choice wins if the worker has not started the previous one.
+  this->library_refresh_requested_.store(uint8_t(kind)+1U,std::memory_order_release);
+  return true;
+}
+
+bool SpotifyAuthApi::request_play(std::string_view uri) {
+  return !this->stop_worker_.load(std::memory_order_acquire)&&this->stage4_coordinator_&&
+      this->stage4_coordinator_->request_play(this->generation(),uri,millis())!=0;
+}
+
+bool SpotifyAuthApi::copy_library_list(usp_spotify_library_lists::List *output,uint32_t *updated_at) {
+  if(!output)return false;
+  std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
+  if(!lock.owns_lock())return false;
+  output->clear();if(updated_at)*updated_at=0;
+  if(!this->stage4_state_||this->stage4_state_->generation!=this->generation())return true;
+  *output=this->stage4_state_->library;
+  if(updated_at)*updated_at=this->stage4_state_->library_updated_at;
+  return true;
 }
 
 bool SpotifyAuthApi::request_transfer(uint8_t index,uint32_t revision) {
@@ -497,6 +638,35 @@ bool SpotifyAuthApi::request_repeat(usp_spotify_modes::Repeat mode) {
 bool SpotifyAuthApi::request_queue_add(std::string_view uri) {
   return !this->stop_worker_.load(std::memory_order_acquire)&&this->stage4_coordinator_&&
       this->stage4_coordinator_->request_queue_add(this->generation(),uri,millis())!=0;
+}
+
+/** Copy the address of the track that is playing now (empty if none). */
+bool SpotifyAuthApi::copy_item_uri_(std::array<char,usp_spotify_playback::MAX_ITEM_URI+1> *output) {
+  std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
+  if(!lock.owns_lock())return false;
+  *output=this->playback_state_.snapshot.item_uri;
+  return true;
+}
+
+bool SpotifyAuthApi::copy_like(usp_spotify_library::View *output) {
+  if(!output||!this->stage4_coordinator_)return false;
+  std::array<char,usp_spotify_playback::MAX_ITEM_URI+1> uri{};
+  if(!this->copy_item_uri_(&uri))return false;
+  const auto saved=this->stage4_coordinator_->library_saved(this->generation());
+  *output=usp_spotify_library::view_for(saved,uri.data(),
+      this->stage4_coordinator_->library_can_change());
+  return true;
+}
+
+/** One tap: like the current track, or remove the like when it is already liked. */
+bool SpotifyAuthApi::request_like_toggle() {
+  usp_spotify_library::View view{};
+  if(this->stop_worker_.load(std::memory_order_acquire)||!this->copy_like(&view)||!view.available)
+    return false;
+  std::array<char,usp_spotify_playback::MAX_ITEM_URI+1> uri{};
+  if(!this->copy_item_uri_(&uri))return false;
+  const bool save=!view.saved;
+  return this->stage4_coordinator_->request_like(this->generation(),uri.data(),save,millis())!=0;
 }
 
 bool SpotifyAuthApi::copy_devices(usp_spotify_devices::Catalog *output,uint32_t *revision,uint32_t *updated_at) {
@@ -641,6 +811,24 @@ bool parse_queue_body(const char *body,size_t size,usp_spotify_queue::Queue *out
       usp_spotify_queue::parse_into(document.as<JsonObjectConst>(),output);
 }
 
+bool parse_library_body(usp_spotify_library_lists::Kind kind,const char *body,size_t size,
+                        usp_spotify_library_lists::List *output) {
+  if(!body||!size||!output)return false;
+  PlaybackJsonAllocator allocator;JsonDocument document(&allocator);
+  const auto error=deserializeJson(document,body,size);
+  if(error!=DeserializationError::Ok||document.overflowed()||!document.is<JsonObject>())return false;
+  const auto root=document.as<JsonObjectConst>();
+  return kind==usp_spotify_library_lists::Kind::RECENT?
+      usp_spotify_library_lists::parse_recent(root,output):
+      usp_spotify_library_lists::parse_playlists(root,output);
+}
+
+/** Playlists need playlist-read-private; recent plays need user-read-recently-played. */
+bool has_library_list_scope(usp_spotify_library_lists::Kind kind,std::string_view scope) {
+  return usp_spotify_controls::has_scope(scope,kind==usp_spotify_library_lists::Kind::RECENT?
+      "user-read-recently-played":"playlist-read-private");
+}
+
 bool has_queue_read_scope(std::string_view scope) {
   return usp_spotify_controls::has_scope(scope,"user-read-playback-state") ||
       usp_spotify_controls::has_scope(scope,"user-read-currently-playing");
@@ -702,6 +890,17 @@ bool SpotifyAuthApi::queue_current_(void *owner,const usp_spotify_queue::AddRequ
       self->stage4_coordinator_->current(self->generation(),request,millis());
 }
 
+bool SpotifyAuthApi::play_current_(void *owner,const usp_spotify_queue::AddRequest &request) {
+  auto *self=static_cast<SpotifyAuthApi *>(owner);
+  return !self->stop_worker_.load(std::memory_order_acquire)&&self->stage4_coordinator_&&
+      self->stage4_coordinator_->current_play(self->generation(),request,millis());
+}
+bool SpotifyAuthApi::library_current_(void *owner,const usp_spotify_library::ChangeRequest &request) {
+  auto *self=static_cast<SpotifyAuthApi *>(owner);
+  return !self->stop_worker_.load(std::memory_order_acquire)&&self->stage4_coordinator_&&
+      self->stage4_coordinator_->current(self->generation(),request,millis());
+}
+
 /** At most one advanced mutation is taken and attempted once per worker iteration. */
 void SpotifyAuthApi::dispatch_stage4_() {
   if(!this->stage4_coordinator_||!this->worker_context_)return;
@@ -736,6 +935,20 @@ void SpotifyAuthApi::dispatch_stage4_() {
       if(!this->stage4_coordinator_->take_queue(generation,now,&request))break;
       taken=true;response=transport.queue_add(request,token,queue_current_,this);
       this->stage4_coordinator_->finish(generation,request,response.status,response.complete,
+          response.attempted,response.retry_known,response.retry_excessive,response.retry_seconds,millis());break;
+    }
+    case usp_spotify_stage4_binding::Family::LIBRARY: {
+      usp_spotify_library::ChangeRequest request{};
+      if(!this->stage4_coordinator_->take_library(generation,now,&request))break;
+      taken=true;response=transport.library_change(request,token,library_current_,this);
+      this->stage4_coordinator_->finish(generation,request,response.status,response.complete,
+          response.attempted,response.retry_known,response.retry_excessive,response.retry_seconds,millis());break;
+    }
+    case usp_spotify_stage4_binding::Family::PLAY: {
+      usp_spotify_queue::AddRequest request{};
+      if(!this->stage4_coordinator_->take_play(generation,now,&request))break;
+      taken=true;response=transport.play(request,token,play_current_,this);
+      this->stage4_coordinator_->finish_play(generation,request,response.status,response.complete,
           response.attempted,response.retry_known,response.retry_excessive,response.retry_seconds,millis());break;
     }
     case usp_spotify_stage4_binding::Family::NONE:break;
@@ -807,6 +1020,61 @@ void SpotifyAuthApi::poll_queue_(uint32_t generation,std::string_view token,std:
     this->worker_context_->force_reauth(this->session_persistence_ready_?&this->session_persistence_:nullptr);
 }
 
+/** Read one library list into worker scratch, then publish it for the LCD. */
+void SpotifyAuthApi::poll_library_list_(uint32_t generation,std::string_view token,std::string_view scope,
+                                        usp_spotify_library_lists::Kind kind) {
+  auto &list=this->stage4_workspace_->library;list.clear();
+  const bool allowed=has_library_list_scope(kind,scope);
+  IdfStage4Transport transport;Stage4HttpResult response{};
+  if(allowed&&this->stage4_coordinator_->api_ready(millis()))
+    response=transport.library_list(kind,token,this->stage4_body_.get(),STAGE4_QUEUE_BODY);
+  this->stage4_coordinator_->provider_response(response.status,response.attempted,
+      response.retry_known,response.retry_excessive,response.retry_seconds,millis());
+  const bool parsed=response.attempted&&response.complete&&response.status==200&&
+      parse_library_body(kind,this->stage4_body_.get(),response.size,&list);
+  usp_spotify_pkce::zeroize(this->stage4_body_.get(),STAGE4_QUEUE_BODY);
+  if(!parsed)list.clear();
+  list.kind=kind;
+  list.needs_sign_in=!allowed;
+  {
+    std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
+    if(lock.owns_lock()&&generation==this->generation()) {
+      this->stage4_state_->library=list;
+      this->stage4_state_->library_updated_at=millis();
+      this->stage4_state_->generation=generation;
+    }
+  }
+  list.clear();
+  if(response.attempted&&response.status==401&&this->generation()==generation&&
+     this->worker_context_->current(generation))
+    this->worker_context_->force_reauth(this->session_persistence_ready_?&this->session_persistence_:nullptr);
+}
+
+/**
+ * Ask Spotify once per new track whether it is already in Liked Songs.
+ * A request that was not sent (no network, busy) is tried again later;
+ * a failed answer is remembered as "unknown" until the track changes.
+ */
+void SpotifyAuthApi::poll_library_(uint32_t generation) {
+  std::array<char,usp_spotify_playback::MAX_ITEM_URI+1> uri{};
+  if(!this->copy_item_uri_(&uri)||!this->stage4_coordinator_->api_ready(millis())||
+     !this->stage4_coordinator_->library_needs_read(generation,uri.data()))return;
+  const auto token=this->worker_context_->access(millis());
+  if(token.empty())return;
+  std::array<char,STAGE4_LIBRARY_BODY> body{};
+  IdfStage4Transport transport;
+  const auto response=transport.library_contains(uri.data(),token,body.data(),body.size());
+  this->stage4_coordinator_->provider_response(response.status,response.attempted,
+      response.retry_known,response.retry_excessive,response.retry_seconds,millis());
+  if(!response.attempted)return;
+  bool saved=false;
+  const bool ok=response.complete&&response.status==200&&
+      usp_spotify_library::parse_contains(body.data(),response.size,&saved);
+  this->stage4_coordinator_->library_read(generation,uri.data(),ok,saved);
+  if(response.status==401&&this->generation()==generation&&this->worker_context_->current(generation))
+    this->worker_context_->force_reauth(this->session_persistence_ready_?&this->session_persistence_:nullptr);
+}
+
 /** Devices and queue are fetched only after an explicit UI refresh request. */
 void SpotifyAuthApi::poll_stage4_reads_() {
   if(!this->stage4_coordinator_||!this->stage4_state_||!this->stage4_body_||
@@ -823,6 +1091,14 @@ void SpotifyAuthApi::poll_stage4_reads_() {
     const auto token=this->worker_context_->access(millis());
     if(!token.empty())this->poll_queue_(generation,token,this->worker_context_->scope(millis()));
   }
+  if(!this->worker_context_->current(generation))return;
+  const uint8_t library=this->library_refresh_requested_.exchange(0,std::memory_order_acq_rel);
+  if(library) {
+    const auto kind=library==2?usp_spotify_library_lists::Kind::RECENT:usp_spotify_library_lists::Kind::PLAYLISTS;
+    const auto token=this->worker_context_->access(millis());
+    if(!token.empty())this->poll_library_list_(generation,token,this->worker_context_->scope(millis()),kind);
+  }
+  if(this->worker_context_->current(generation))this->poll_library_(generation);
 }
 
 /** Token and Player HTTPS share one internal-stack worker with PSRAM data; token bytes never reach UI/main. */

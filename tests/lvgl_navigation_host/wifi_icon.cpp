@@ -68,13 +68,9 @@ static void check_colors(lv_obj_t **bars, uint8_t level) {
   }
 }
 
-static void repair_foreground(lv_obj_t *badge, lv_obj_t **bars) {
-  lv_obj_clear_flag(badge, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_foreground(badge);
-  for (unsigned index = 0; index < 4; ++index) {
-    lv_obj_clear_flag(bars[index], LV_OBJ_FLAG_HIDDEN);
-    lv_obj_move_foreground(bars[index]);
-  }
+static bool repair_foreground(lv_obj_t *badge, lv_obj_t **bars) {
+  return usp_wifi_icon::ensure_foreground(
+      badge, bars[0], bars[1], bars[2], bars[3]);
 }
 
 static lv_obj_t *make_cover(lv_obj_t *screen) {
@@ -120,9 +116,13 @@ int main() {
   const unsigned covered_pixels = changed_pixels();
   assert(covered_pixels > 1000);
 
-  repair_foreground(badge, bars);
+  assert(repair_foreground(badge, bars));
   lv_refr_now(display);
   const unsigned restored_pixels = changed_pixels();
+  const unsigned flushes_after_repair = flushes;
+  assert(!repair_foreground(badge, bars));
+  lv_refr_now(display);
+  assert(flushes == flushes_after_repair);
   assert(restored_pixels > 1000);
   unsigned interior_mismatches = 0;
   for (unsigned y = 14; y < 47; ++y) {
@@ -143,7 +143,7 @@ int main() {
   }
   std::printf("WIFI_ICON_LVGL_NATIVE=PASS root_siblings foreground_restore "
               "covered=%u restored=%u interior_mismatches=%u "
-              "minimum_transition=%u flushes=%u\n",
+              "idempotent=1 minimum_transition=%u flushes=%u\n",
               covered_pixels, restored_pixels, interior_mismatches,
               minimum_transition, flushes);
   lv_display_delete(display);

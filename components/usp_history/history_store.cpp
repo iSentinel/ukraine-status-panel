@@ -170,6 +170,24 @@ bool HistoryStore::is_duplicate_(const HistoryEvent &event) const {
   return false;
 }
 
+uint32_t HistoryStore::threat_since(uint16_t region) const {
+  // Walk from the newest event back in time. Every alert event of this
+  // region moves the start earlier; a clear (1) or "no data" (0) event ends
+  // the current alert, so older events belong to an earlier alert.
+  uint32_t since = 0;
+  for (size_t index = 0; index < this->blob_.count; ++index) {
+    const HistoryEvent *event = this->event_at_(index);
+    if (event == nullptr) break;
+    if (event->type != static_cast<uint8_t>(EventType::THREAT) ||
+        event->region != region) {
+      continue;
+    }
+    if (event->value == 0 || event->value == 1) break;
+    since = event->epoch;
+  }
+  return since;
+}
+
 const HistoryEvent *HistoryStore::latest_() const {
   return this->event_at_(0);
 }
@@ -462,25 +480,26 @@ std::string HistoryStore::count_text(uint8_t language) const {
 
 std::string HistoryStore::quality_text(uint8_t language) const {
   if (!this->storage_ok_) {
-    if (language == 0) return "NVS · ПОМИЛКА";
-    if (language == 1) return "NVS · ОШИБКА";
-    return "NVS ERROR";
+    if (language == 0) return "Історію не збережено";
+    if (language == 1) return "История не сохраняется";
+    return "History is not saved";
   }
   if (this->loaded_from_nvs_) {
-    if (language == 0) return "NVS OK · ВІДНОВЛЕНО";
-    if (language == 1) return "NVS OK · ВОССТАНОВЛЕНО";
-    return "NVS OK · RESTORED";
+    if (language == 0) return "Історію відновлено";
+    if (language == 1) return "История восстановлена";
+    return "History restored";
   }
-  if (language == 0) return "NVS OK · НОВА";
-  if (language == 1) return "NVS OK · НОВАЯ";
-  return "NVS OK · NEW";
+  if (language == 0) return "Історія зберігається";
+  if (language == 1) return "История сохраняется";
+  return "History is saved";
 }
 
 std::string HistoryStore::quality_detail(uint8_t language) const {
-  const std::string writes = std::to_string(this->save_count_);
-  if (language == 0) return "32 макс. · записів " + writes;
-  if (language == 1) return "32 макс. · записей " + writes;
-  return "32 max · writes " + writes;
+  // The write counter stays in the log (dump_runtime); people only need
+  // to know how much history the panel keeps.
+  if (language == 0) return "Зберігаються останні 32 події";
+  if (language == 1) return "Хранятся последние 32 события";
+  return "Keeps the last 32 events";
 }
 
 void HistoryStore::dump_runtime() const {

@@ -38,7 +38,7 @@ def check_badge(text):
     """Require a plain-text root-level marker with a visible background."""
     block = root_widget(text, "label", "dashboard_wifi_badge")
     tokens = (
-        "x: 660", "y: 8", "width: 66", "height: 44", "radius: 8",
+        "x: 700", "y: 8", "width: 64", "height: 44", "radius: 8",
         "bg_color: 0x122B46", "bg_opa: 100%", "border_width: 1",
         "border_color: 0x263D57", 'text: "WiFi"',
         "text_font: usp_i18n_18", "text_color: 0x38BDF8",
@@ -51,10 +51,10 @@ def check_badge(text):
 def check_bars(text):
     """Require four independent root-level signal bars inside badge bounds."""
     geometry = (
-        ("dashboard_wifi_bar_1", 699, 36, 8),
-        ("dashboard_wifi_bar_2", 706, 32, 12),
-        ("dashboard_wifi_bar_3", 713, 28, 16),
-        ("dashboard_wifi_bar_4", 720, 24, 20),
+        ("dashboard_wifi_bar_1", 739, 36, 8),
+        ("dashboard_wifi_bar_2", 746, 32, 12),
+        ("dashboard_wifi_bar_3", 753, 28, 16),
+        ("dashboard_wifi_bar_4", 760, 24, 20),
     )
     for name, x, y, height in geometry:
         block = root_widget(text, "obj", name)
@@ -77,13 +77,11 @@ def check_refresh(text):
     assert "id(panel_wifi_rssi).state" in script
     assert "usp_wifi_icon::controller().update(" in script
     assert 'label_text(id(dashboard_wifi_badge), "WiFi")' in script
-    assert "lv_obj_clear_flag(id(dashboard_wifi_badge)" in script
-    assert "lv_obj_move_foreground(id(dashboard_wifi_badge))" in script
+    assert "usp_wifi_icon::ensure_foreground(" in script
+    assert "lv_obj_move_foreground(id(dashboard_wifi_badge))" not in script
     for index in range(1, 5):
         assert f"id(dashboard_wifi_bar_{index})" in script
-    assert script.index("move_foreground(id(dashboard_wifi_badge))") < script.index(
-        "lv_obj_move_foreground(bar)"
-    )
+    assert "lv_obj_move_foreground(bar)" not in script
     assert "home_native_frame_data_generation" in script
     assert "dashboard_wifi_label" in script
 

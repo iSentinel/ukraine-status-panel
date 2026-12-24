@@ -63,9 +63,14 @@ def main():
         "native RGB framebuffers must remain in PSRAM",
     )
     require(
-        "pdMS_TO_TICKS(100)",
+        "wait_native_frame_complete(uint32_t timeout_ms = 100)",
+        (ROOT / "components/mipi_rgb/mipi_rgb.h").read_text(),
+        "frame completion default watchdog contract drifted",
+    )
+    require(
+        "pdMS_TO_TICKS(timeout_ms)",
         RGB,
-        "frame completion watchdog contract drifted",
+        "frame completion bounded-wait contract drifted",
     )
     logger.info("RGB_DISPLAY_STABILITY_STATIC=PASS timing=waveshare bounce_lines=20 divisor_guard=yes dma_delta_bytes=0")
 

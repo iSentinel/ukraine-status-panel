@@ -55,15 +55,15 @@ def verify_yaml() -> None:
 
 
 def verify_web_and_toolchain() -> None:
-    """Check safe Web backup and 2026.10.1 build pins."""
+    """Check safe Web backup and 2026.10.2 build pins."""
     web = WEB.read_text()
     require(web, ('["Shelly","shelly"]', 'shelly:"Shelly"',
                   'shelly:{enabled:value("Shelly Enabled")',
                   '"Shelly password"'), "web")
     for path in (COMPILE, CI):
         text = path.read_text()
-        require(text, ("/opt/esphome-2026.10.1/bin/esphome",
-                       'EXPECTED_ESPHOME_VERSION="2026.10.1"'), path.name)
+        require(text, ("/opt/esphome-2026.10.2/bin/esphome",
+                       'EXPECTED_ESPHOME_VERSION="2026.10.2"'), path.name)
 
 
 def main() -> int:
@@ -75,7 +75,7 @@ def main() -> int:
     verify_web_and_toolchain()
     logger.info(
         "SHELLY_EM50_STATIC=PASS model=Pro_EM-50 channels=2 "
-        "rpc=EM1.GetStatus read_only=1 esphome=2026.10.1"
+        "rpc=EM1.GetStatus read_only=1 esphome=2026.10.2"
     )
     return 0
 

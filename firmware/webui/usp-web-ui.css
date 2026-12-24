@@ -108,3 +108,10 @@ input[type="range"] { min-height: 44px; padding: 0; }
 }
 
 .usp-pill[hidden] { display: none; }
+
+/* Panel themes follow "Panel Theme"; Classic uses the values above. */
+:root[data-theme=glass]{--color-background:#0b1530;--color-card:rgba(255,255,255,.08);--color-primary:rgba(255,255,255,.1);--color-secondary:rgba(255,255,255,.16);--color-border:rgba(255,255,255,.22);--radius-md:22px}
+:root[data-theme=glass] body{background:linear-gradient(160deg,#0b1530,#101a3a 45%,#0a1226) fixed}
+:root[data-theme=glass] .usp-card{border-top-color:rgba(255,255,255,.34)}
+:root[data-theme=tiles]{--color-background:#0e1116;--color-background-deep:#0e1116;--color-card:#1a1f27;--color-primary:#252b35;--color-secondary:#2f3642;--color-border:#2f3642;--radius-md:20px}
+:root[data-theme=tiles] .usp-card{border-color:transparent}

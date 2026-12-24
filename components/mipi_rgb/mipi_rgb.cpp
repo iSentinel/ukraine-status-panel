@@ -32,14 +32,14 @@ IRAM_ATTR bool MipiRgb::on_frame_complete_(
   return task_woken == pdTRUE;
 }
 
-bool MipiRgb::wait_for_frame_complete_() {
+bool MipiRgb::wait_for_frame_complete_(uint32_t timeout_ms) {
   if (this->frame_done_sem_ == nullptr) {
     return false;
   }
 
   return xSemaphoreTake(
              this->frame_done_sem_,
-             pdMS_TO_TICKS(100))
+             pdMS_TO_TICKS(timeout_ms))
          == pdTRUE;
 }
 

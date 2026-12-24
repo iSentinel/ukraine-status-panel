@@ -51,10 +51,19 @@ template<class VaultType> class Coordinator final : public PersistenceBridge {
     return current_(generation) && vault_.clear();
   }
 
-  /** HTTP callback is never allowed to wait behind worker flash/crypto work. */
-  bool clear_then_advance(uint32_t *next_generation) {
+  /**
+   * HTTP callback is never allowed to wait behind worker flash/crypto work.
+   * A non-empty client switches to a new Spotify app under the same lock,
+   * so a stale worker never compares a session against a half-written ID.
+   */
+  bool clear_then_advance(uint32_t *next_generation,std::string_view client={}) {
+    if(!client.empty() && !usp_spotify_pkce::valid_client_id(client))return false;
     std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
     if(!lock.owns_lock() || !vault_.clear())return false;
+    if(!client.empty()) {
+      application_client_.fill(0);
+      usp_spotify_auth_return::copy_field(application_client_,client);
+    }
     const auto next=generation_.fetch_add(1,std::memory_order_acq_rel)+1U;
     if(next_generation)*next_generation=next;
     return true;

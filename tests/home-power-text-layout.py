@@ -8,7 +8,7 @@ from pathlib import Path
 from loguru import logger
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIMARY = ("home_grid_status_label", "dashboard_shelly_summary_label")
+PRIMARY = ("dashboard_shelly_summary_label",)
 SECONDARY = ("dashboard_battery_label", "dashboard_wifi_label")
 NAMES = PRIMARY + SECONDARY
 
@@ -55,10 +55,11 @@ def verify():
         assert row["pad_all"] == 0, name
         assert row["x"] + row["width"] <= card["width"] - 2, name
         assert row["y"] + row["height"] <= card["height"] - 2, name
-    pairs = ((PRIMARY[0], PRIMARY[1]), (SECONDARY[0], SECONDARY[1]))
+    pairs = ((SECONDARY[0], SECONDARY[1]),)
     for left, right in pairs:
         right_edge = labels[left]["x"] + labels[left]["width"]
         assert right_edge <= labels[right]["x"]
+    assert labels[PRIMARY[0]]["width"] == 362
     primary_bottom = labels[PRIMARY[0]]["y"] + labels[PRIMARY[0]]["height"]
     assert primary_bottom <= labels[SECONDARY[0]]["y"]
 
@@ -68,7 +69,7 @@ def main():
     argparse.ArgumentParser(description=__doc__).parse_args()
     verify()
     logger.info(
-        "HOME_POWER_TEXT_LAYOUT=PASS values4 mains_shelly_battery_wifi "
+        "HOME_POWER_TEXT_LAYOUT=PASS values3 shelly_battery_wifi "
         "contained no_overlap"
     )
 

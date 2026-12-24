@@ -39,6 +39,25 @@ bool transfer_body(const usp_spotify_devices::TransferRequest&r,std::array<char,
 bool value_url(const usp_spotify_value_controls::Request&r,std::array<char,MAX_URL>*out){if(!out)return false;int n=-1;if(r.kind==usp_spotify_value_controls::Kind::VOLUME&&r.value<=100)n=std::snprintf(out->data(),out->size(),"https://api.spotify.com/v1/me/player/volume?volume_percent=%u",unsigned(r.value));else if(r.kind==usp_spotify_value_controls::Kind::SEEK&&r.value)n=std::snprintf(out->data(),out->size(),"https://api.spotify.com/v1/me/player/seek?position_ms=%u",unsigned(r.value));return n>0&&size_t(n)<out->size();}
 bool mode_url(const usp_spotify_modes::Request&r,std::array<char,MAX_URL>*out){if(!out)return false;int n=-1;if(r.kind==usp_spotify_modes::Kind::SHUFFLE)n=std::snprintf(out->data(),out->size(),"https://api.spotify.com/v1/me/player/shuffle?state=%s",r.shuffle?"true":"false");else{const char *state=r.repeat==usp_spotify_modes::Repeat::OFF?"off":r.repeat==usp_spotify_modes::Repeat::CONTEXT?"context":"track";n=std::snprintf(out->data(),out->size(),"https://api.spotify.com/v1/me/player/repeat?state=%s",state);}return n>0&&size_t(n)<out->size();}
 bool queue_url(const usp_spotify_queue::AddRequest&r,std::array<char,MAX_URL>*out){if(!out||!usp_spotify_queue::spotify_uri(r.uri.data()))return false;const std::string_view uri(r.uri.data()),track="spotify:track:",episode="spotify:episode:";const bool is_track=uri.rfind(track,0)==0;const auto prefix=is_track?track:episode;const auto id=uri.substr(prefix.size());int n=std::snprintf(out->data(),out->size(),"https://api.spotify.com/v1/me/player/queue?uri=spotify%%3A%s%%3A%.*s",is_track?"track":"episode",int(id.size()),id.data());return n>0&&size_t(n)<out->size();}
+/** Build ".../me/library<path>?uris=spotify%3Atrack%3A<id>" for one checked track. */
+bool library_url(std::string_view uri,const char *path,std::array<char,MAX_URL>*out){
+  constexpr std::string_view prefix="spotify:track:";
+  if(!out||!usp_spotify_library::track_uri(uri))return false;
+  const auto id=uri.substr(prefix.size());
+  const int n=std::snprintf(out->data(),out->size(),
+      "https://api.spotify.com/v1/me/library%s?uris=spotify%%3Atrack%%3A%.*s",path,int(id.size()),id.data());
+  return n>0&&size_t(n)<out->size();
+}
+/** Body for "play now": a playlist plays as a whole, a track plays on its own. */
+bool play_body(const usp_spotify_queue::AddRequest&r,std::array<char,192>*out,size_t*size){
+  const std::string_view uri(r.uri.data());
+  if(!out||!size||!usp_spotify_library_lists::playable_uri(uri))return false;
+  const int n=usp_spotify_library_lists::playlist_uri(uri)?
+      std::snprintf(out->data(),out->size(),"{\"context_uri\":\"%.*s\"}",int(uri.size()),uri.data()):
+      std::snprintf(out->data(),out->size(),"{\"uris\":[\"%.*s\"]}",int(uri.size()),uri.data());
+  if(n<=0||size_t(n)>=out->size())return false;
+  *size=size_t(n);return true;
+}
 Stage4HttpResult get(const char *url,std::string_view token,char *body,size_t capacity,size_t maximum){if(!IdfStage4Transport::available()||!network::is_connected()||!body||!capacity||capacity>maximum)return {};PrivateHeader auth;if(!auth.set(token))return {};usp_network::HttpsTransaction admission("spotify",usp_network::HttpsPriority::BACKGROUND,250);if(!admission.acquired())return {};Collector s{body,capacity,0,millis(),false,{}};auto c=config(url,HTTP_METHOD_GET,&s);auto client=esp_http_client_init(&c);if(!client)return {};Stage4HttpResult result{};if(prepare(client,auth.value.data()))result=dispatch(client,&s);esp_http_client_cleanup(client);return result;}
 template<class Request,class Current>Stage4HttpResult empty_command(const Request&r,const char *url,decltype(esp_http_client_config_t{}.method) method,uint32_t ttl,std::string_view token,Current current,void*ctx){if(!IdfStage4Transport::available()||!network::is_connected()||!url||!eligible(r,ttl,current,ctx))return {};PrivateHeader auth;if(!auth.set(token))return {};usp_network::HttpsTransaction admission("spotify",usp_network::HttpsPriority::BACKGROUND,250);if(!admission.acquired()||!eligible(r,ttl,current,ctx))return {};Collector s{nullptr,MAX_ERROR,0,millis(),false,{}};auto c=config(url,method,&s);auto client=esp_http_client_init(&c);if(!client)return {};Stage4HttpResult result{};if(prepare(client,auth.value.data())&&esp_http_client_set_header(client,"Content-Length","0")==ESP_OK&&eligible(r,ttl,current,ctx))result=dispatch(client,&s);esp_http_client_cleanup(client);return result;}
 } // namespace
@@ -54,5 +73,42 @@ Stage4HttpResult IdfStage4Transport::queue(std::string_view t,char*b,size_t c){r
 Stage4HttpResult IdfStage4Transport::transfer(const usp_spotify_devices::TransferRequest&r,std::string_view token,TransferCurrent current,void*ctx){if(!available()||!network::is_connected()||!eligible(r,usp_spotify_devices::TRANSFER_TTL_MS,current,ctx))return {};PrivateHeader auth;if(!auth.set(token))return {};std::array<char,192> body{};size_t size=0;if(!transfer_body(r,&body,&size))return {};usp_network::HttpsTransaction admission("spotify",usp_network::HttpsPriority::BACKGROUND,250);if(!admission.acquired()||!eligible(r,usp_spotify_devices::TRANSFER_TTL_MS,current,ctx))return {};Collector s{nullptr,MAX_ERROR,0,millis(),false,{}};auto c=config(TRANSFER_URL,HTTP_METHOD_PUT,&s);auto client=esp_http_client_init(&c);if(!client)return {};Stage4HttpResult result{};if(prepare(client,auth.value.data())&&esp_http_client_set_header(client,"Content-Type","application/json")==ESP_OK&&esp_http_client_set_post_field(client,body.data(),int(size))==ESP_OK&&eligible(r,usp_spotify_devices::TRANSFER_TTL_MS,current,ctx))result=dispatch(client,&s);esp_http_client_cleanup(client);usp_spotify_pkce::zeroize(body.data(),body.size());return result;}
 Stage4HttpResult IdfStage4Transport::value(const usp_spotify_value_controls::Request&r,std::string_view token,ValueCurrent current,void*ctx){std::array<char,MAX_URL> url{};if(!value_url(r,&url))return {};auto result=empty_command(r,url.data(),HTTP_METHOD_PUT,usp_spotify_value_controls::REQUEST_TTL_MS,token,current,ctx);usp_spotify_pkce::zeroize(url.data(),url.size());return result;}
 Stage4HttpResult IdfStage4Transport::mode(const usp_spotify_modes::Request&r,std::string_view token,ModeCurrent current,void*ctx){std::array<char,MAX_URL> url{};if(!mode_url(r,&url))return {};auto result=empty_command(r,url.data(),HTTP_METHOD_PUT,usp_spotify_modes::REQUEST_TTL_MS,token,current,ctx);usp_spotify_pkce::zeroize(url.data(),url.size());return result;}
+Stage4HttpResult IdfStage4Transport::library_list(usp_spotify_library_lists::Kind kind,std::string_view token,char *body,size_t capacity){
+  std::array<char,MAX_URL> url{};
+  const bool recent=kind==usp_spotify_library_lists::Kind::RECENT;
+  const int n=recent?
+      std::snprintf(url.data(),url.size(),"https://api.spotify.com/v1/me/player/recently-played?limit=%u",usp_spotify_library_lists::RECENT_LIMIT):
+      std::snprintf(url.data(),url.size(),"https://api.spotify.com/v1/me/playlists?limit=%u",usp_spotify_library_lists::PLAYLIST_LIMIT);
+  if(n<=0||size_t(n)>=url.size())return {};
+  return get(url.data(),token,body,capacity,STAGE4_QUEUE_BODY);
+}
+Stage4HttpResult IdfStage4Transport::play(const usp_spotify_queue::AddRequest&r,std::string_view token,QueueCurrent current,void*ctx){
+  constexpr uint32_t ttl=usp_spotify_queue::REQUEST_TTL_MS;
+  if(!available()||!network::is_connected()||!eligible(r,ttl,current,ctx))return {};
+  PrivateHeader auth;if(!auth.set(token))return {};
+  std::array<char,192> body{};size_t size=0;if(!play_body(r,&body,&size))return {};
+  usp_network::HttpsTransaction admission("spotify",usp_network::HttpsPriority::BACKGROUND,250);
+  if(!admission.acquired()||!eligible(r,ttl,current,ctx))return {};
+  Collector s{nullptr,MAX_ERROR,0,millis(),false,{}};
+  auto c=config("https://api.spotify.com/v1/me/player/play",HTTP_METHOD_PUT,&s);
+  auto client=esp_http_client_init(&c);if(!client)return {};
+  Stage4HttpResult result{};
+  if(prepare(client,auth.value.data())&&esp_http_client_set_header(client,"Content-Type","application/json")==ESP_OK&&
+     esp_http_client_set_post_field(client,body.data(),int(size))==ESP_OK&&eligible(r,ttl,current,ctx))
+    result=dispatch(client,&s);
+  esp_http_client_cleanup(client);
+  return result;
+}
+Stage4HttpResult IdfStage4Transport::library_contains(std::string_view uri,std::string_view token,char *body,size_t capacity){
+  std::array<char,MAX_URL> url{};
+  if(!library_url(uri,"/contains",&url))return {};
+  return get(url.data(),token,body,capacity,STAGE4_LIBRARY_BODY);
+}
+Stage4HttpResult IdfStage4Transport::library_change(const usp_spotify_library::ChangeRequest&r,std::string_view token,LibraryCurrent current,void*ctx){
+  std::array<char,MAX_URL> url{};
+  if(!library_url(r.uri.data(),"",&url))return {};
+  const auto method=r.save?HTTP_METHOD_PUT:HTTP_METHOD_DELETE;
+  return empty_command(r,url.data(),method,usp_spotify_library::REQUEST_TTL_MS,token,current,ctx);
+}
 Stage4HttpResult IdfStage4Transport::queue_add(const usp_spotify_queue::AddRequest&r,std::string_view token,QueueCurrent current,void*ctx){std::array<char,MAX_URL> url{};if(!queue_url(r,&url))return {};auto result=empty_command(r,url.data(),HTTP_METHOD_POST,usp_spotify_queue::REQUEST_TTL_MS,token,current,ctx);usp_spotify_pkce::zeroize(url.data(),url.size());return result;}
 }  // namespace esphome::usp_spotify_auth

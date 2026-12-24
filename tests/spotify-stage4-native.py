@@ -67,15 +67,19 @@ def main() -> None:
         "spotify-stage4-playback-extended-native.cpp",
     ):
         compile_run(source)
-    compile_run(
+    for source in (
         "spotify-stage4-transport-native.cpp",
-        [
-            "-I",
-            str(SHIMS),
-            "-DCONFIG_MBEDTLS_CERTIFICATE_BUNDLE=1",
-            str(COMP / "stage4_transport.cpp"),
-        ],
-    )
+        "spotify-stage4-library-native.cpp",
+    ):
+        compile_run(
+            source,
+            [
+                "-I",
+                str(SHIMS),
+                "-DCONFIG_MBEDTLS_CERTIFICATE_BUNDLE=1",
+                str(COMP / "stage4_transport.cpp"),
+            ],
+        )
     logger.info(
         "SPOTIFY_STAGE4_NATIVE=PASS policies binding transport provider_io=0 device_io=0"
     )

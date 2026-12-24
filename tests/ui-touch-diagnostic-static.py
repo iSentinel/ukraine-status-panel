@@ -12,9 +12,9 @@ def main() -> None:
     assert "id: lv_touch_test" in YAML
     assert 'text: "PRESS ME"' not in YAML
     assert 'text: "TOUCH: PRESSED"' not in YAML
-    for text in ("ТЕСТ ДОТИКУ", "ТЕСТ КАСАНИЯ", "TOUCH TEST"):
+    for text in ("Тест дотику", "Тест касания", "Touch test"):
         assert text in HEADER
-    for text in ("ДОТИК: OK", "КАСАНИЕ: OK", "TOUCH: OK"):
+    for text in ("Дотик: OK", "Касание: OK", "Touch: OK"):
         assert text in HEADER
 
     start = YAML.index("              id: lv_touch_test")

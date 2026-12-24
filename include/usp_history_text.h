@@ -14,9 +14,9 @@ enum class Label : unsigned {
 };
 
 inline constexpr const char *LABELS[3][7] = {
-  {"ІСТОРІЯ / СТАТИСТИКА", "ДОСТУПНІСТЬ ЖИВЛЕННЯ", "Факт мережі проти графіка", "ПОДІЇ ВІДКЛЮЧЕНЬ", "Історії ще немає", "ЯКІСТЬ ДАНИХ", "ОЧІКУВАННЯ"},
-  {"ИСТОРИЯ / СТАТИСТИКА", "ДОСТУПНОСТЬ ПИТАНИЯ", "Факт сети против графика", "СОБЫТИЯ ОТКЛЮЧЕНИЙ", "Истории пока нет", "КАЧЕСТВО ДАННЫХ", "ОЖИДАНИЕ"},
-  {"HISTORY / STATISTICS", "POWER AVAILABILITY", "Match factual mains vs schedule", "OUTAGE EVENTS", "No history yet", "DATA QUALITY", "WAITING"}
+  {"Історія / статистика", "Доступність живлення", "Факт мережі проти графіка", "Події відключень", "Історії ще немає", "Якість даних", "Очікування"},
+  {"История / статистика", "Доступность питания", "Факт сети против графика", "События отключений", "Истории пока нет", "Качество данных", "Ожидание"},
+  {"History / statistics", "Power availability", "Match factual mains vs schedule", "Outage events", "No history yet", "Data quality", "Waiting"}
 };
 
 /** Reference permanent text in the format expected by ESPHome text lambdas. */

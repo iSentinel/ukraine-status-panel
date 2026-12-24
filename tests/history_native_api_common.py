@@ -106,15 +106,21 @@ def expected_version(config: Path) -> str:
 async def verify_device(
     client: aioesphomeapi.APIClient,
     config: Path | None = None,
+    expected_project_version: str | None = None,
 ) -> None:
-    """Confirm the connected panel identity and, optionally, its version."""
+    """Confirm the panel identity and its requested firmware version."""
     info = await client.device_info()
     name = str(getattr(info, "name", "") or "")
     version = str(getattr(info, "project_version", "") or "")
     build_time = str(getattr(info, "compilation_time", "") or "")
     logger.info("Device name={} version={} build={}", name, version, build_time)
-    if config is not None and version != expected_version(config):
-        raise RuntimeError(f"Unexpected project version: {version!r}")
+    wanted = expected_project_version
+    if wanted is None and config is not None:
+        wanted = expected_version(config)
+    if wanted is not None and version != wanted:
+        raise RuntimeError(
+            f"Unexpected project version: {version!r}; expected {wanted!r}"
+        )
 
 
 async def discover_services(

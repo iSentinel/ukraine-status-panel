@@ -2,9 +2,9 @@
 namespace usp_fullscreen_context_text {
 enum class Quality : unsigned { MISSING = 0, LIVE = 1, STALE = 2 };
 inline constexpr const char *QUALITY[3][3] = {
-    {"НЕМАЄ ДАНИХ", "АКТУАЛЬНО", "ЗАСТАРІЛО"},
-    {"НЕТ ДАННЫХ", "АКТУАЛЬНО", "УСТАРЕЛО"},
-    {"NO DATA", "LIVE", "STALE"}
+    {"Немає даних", "Актуально", "Застаріло"},
+    {"Нет данных", "Актуально", "Устарело"},
+    {"No data", "Live", "Stale"}
 };
 inline constexpr const char *CLEAR[] = {"Відбій", "Отбой", "Clear"};
 inline constexpr const char *ALERT[] = {"Тривога", "Тревога", "Alert"};

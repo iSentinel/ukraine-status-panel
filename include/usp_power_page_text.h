@@ -12,9 +12,9 @@ enum class Label : unsigned {
   POWER_TIMELINE = 7
 };
 inline constexpr const char *LABELS[3][8] = {
-  {"СТАН ЖИВЛЕННЯ", "ФАКТИЧНА МЕРЕЖА", "ОЧІКУВАННЯ", "Фізичний датчик мережі", "ГРАФІК", "НЕМАЄ ДАНИХ", "Сьогодні / Завтра / Тиждень", "ШКАЛА ЖИВЛЕННЯ"},
-  {"СОСТОЯНИЕ ПИТАНИЯ", "ФАКТИЧЕСКАЯ СЕТЬ", "ОЖИДАНИЕ", "Физический датчик сети", "ГРАФИК", "НЕТ ДАННЫХ", "Сегодня / Завтра / Неделя", "ШКАЛА ПИТАНИЯ"},
-  {"POWER HEALTH", "FACTUAL MAINS", "WAITING", "Physical mains sensor", "SCHEDULE", "NO DATA", "Today / Tomorrow / Week", "POWER TIMELINE"}
+  {"Стан живлення", "Фактична мережа", "Очікування", "Фізичний датчик мережі", "Графік", "Немає даних", "Сьогодні / Завтра / Тиждень", "Шкала живлення"},
+  {"Состояние питания", "Фактическая сеть", "Ожидание", "Физический датчик сети", "График", "Нет данных", "Сегодня / Завтра / Неделя", "Шкала питания"},
+  {"Power health", "Factual mains", "Waiting", "Physical mains sensor", "Schedule", "No data", "Today / Tomorrow / Week", "Power timeline"}
 };
 struct TextRef {
   const char *value;

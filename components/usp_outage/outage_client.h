@@ -34,6 +34,7 @@ class OutageClient : public Component {
     UNKNOWN = 0,
     NOT_PLANNED = 1,
     DEFINITE = 2,
+    POSSIBLE = 3,
   };
 
   enum class DayStatus : uint8_t {
@@ -82,6 +83,21 @@ class OutageClient : public Component {
   std::string today_date() const;
   std::string tomorrow_date() const;
 
+  /** Stable view of a single schedule generation for one UI frame. */
+  struct TodaySlotFrame {
+    struct Slot {
+      uint16_t start_min{0};
+      uint16_t end_min{0};
+      uint8_t type{0};
+    };
+    bool valid{false};
+    bool confirmed{false};
+    uint32_t sequence{0};
+    size_t count{0};
+    std::array<Slot, MAX_DAY_SLOTS> slots{};
+  };
+
+  TodaySlotFrame today_slot_frame() const;
   size_t today_slot_count() const;
   uint16_t today_slot_start(size_t index) const;
   uint16_t today_slot_end(size_t index) const;
@@ -134,12 +150,24 @@ class OutageClient : public Component {
       esp_http_client_handle_t client, const std::string &url,
       OutageWireSchema schema, uint8_t group, uint8_t subgroup,
       std::string *object);
+  bool fetch_mirror_day_json_(
+      esp_http_client_handle_t client, uint8_t group, uint8_t subgroup,
+      std::string *object);
+  bool fetch_json_path_(
+      esp_http_client_handle_t client, const std::string &url,
+      const char *const *path, size_t path_len, std::string *object);
   bool parse_planned_(
       const std::string &object, OutageSnapshot *snapshot);
   bool parse_probable_(
       const std::string &object, OutageSnapshot *snapshot);
+  bool parse_mirror_day_(
+      const std::string &object, DaySchedule *schedule) const;
+  bool append_mirror_status_(
+      DaySchedule *schedule, uint8_t hour, const std::string &status) const;
+  bool append_day_slot_(
+      DaySchedule *schedule, uint16_t start, uint16_t end, SlotType type) const;
   bool parse_day_(JsonObjectConst object, DaySchedule *schedule) const;
-  void parse_week_(JsonObjectConst slots, OutageSnapshot *snapshot) const;
+  bool parse_week_(JsonObjectConst slots, OutageSnapshot *snapshot) const;
   static SlotType parse_slot_type_(const std::string &value);
   static DayStatus parse_day_status_(const std::string &value);
   static std::string status_text_(DayStatus status, uint8_t language);

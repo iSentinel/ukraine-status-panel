@@ -2,6 +2,7 @@
 #include "neptun_json_string.h"
 
 #include "neptun_alert_parser.h"
+#include "neptun_nearby.h"
 #include "neptun_threat_point.h"
 
 #include <array>
@@ -38,10 +39,15 @@ struct ThreatScanResult {
   uint16_t point_count{0};
   uint16_t point_dropped_capacity{0};
   std::array<ThreatPoint, THREAT_POINT_CAPACITY> points{};
+  // Closest fresh threats to the home point, nearest first.
+  uint8_t nearby_count{0};
+  std::array<NearbyThreat, NEARBY_CAPACITY> nearby{};
 };
 
 class ThreatScanner {
  public:
+  // Set the home point before the first feed() to fill result().nearby.
+  void set_home(const HomePoint &home) { nearby_.reset(home); }
   void feed(const char *data, size_t len);
   bool is_overflow() const { return result_.overflow; }
   const ThreatScanResult &result() const { return result_; }
@@ -101,6 +107,7 @@ class ThreatScanner {
   float object_heading_{0.0f};
   ThreatPointQuality object_quality_{ThreatPointQuality::UNKNOWN};
   size_t stored_points_{0};
+  NearbyList nearby_{};
 };
 
 }  // namespace esphome::usp_neptun

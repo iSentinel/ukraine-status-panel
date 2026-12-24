@@ -9,11 +9,13 @@ from pathlib import Path
 from loguru import logger
 from PIL import Image
 
+from map_asset_publication import publish_header
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/dashboard-map-0.115.44"
 
 
-def labels():
+def labels() -> tuple[Image.Image, list[str]]:
     """Apply regions in the existing drawing order, then the outline."""
     geometry = json.loads((SOURCE / "geometry.json").read_text())
     view = geometry["views"]["fullscreen"]
@@ -35,7 +37,7 @@ def labels():
     return canvas, list(view["regions"])
 
 
-def spans(canvas):
+def spans(canvas: Image.Image) -> list[list[tuple[int, int]]]:
     """Group horizontal visible spans by their final color owner."""
     groups = [[] for _ in range(27)]
     pixels = canvas.tobytes()
@@ -54,7 +56,8 @@ def spans(canvas):
     return groups
 
 
-def header(canvas, groups):
+def header(canvas: Image.Image,
+           groups: list[list[tuple[int, int]]]) -> tuple[str, int]:
     """Write portable C++ data; no packed or unaligned memory access."""
     starts, records = [], []
     for group in groups:
@@ -64,8 +67,9 @@ def header(canvas, groups):
     lines = [
         "#pragma once",
         "#include <cstdint>",
+        '#include "usp_map_render_primitives.h"',
         "namespace usp_map_cache_data {",
-        "struct Run { uint32_t offset; uint16_t length; };",
+        "using Run = usp_map_render_primitives::Run;",
         f"constexpr uint16_t WIDTH = {canvas.width}, HEIGHT = {canvas.height};",
         "constexpr uint32_t STARTS[28] = {"
         + ",".join(map(str, starts))
@@ -77,19 +81,21 @@ def header(canvas, groups):
     return "\n".join(lines), len(records)
 
 
-def main():
+def _publish_header(target: Path, content: str, check: bool) -> None:
+    """Use the shared exclusive header publication contract."""
+    publish_header(target, content, check)
+
+
+def main() -> None:
     """Generate an asset or check that the saved one remains reproducible."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--output", type=Path,
+                        default=ROOT / "include/usp_fullscreen_map_runs.h")
     args = parser.parse_args()
     canvas, regions = labels()
     content, count = header(canvas, spans(canvas))
-    target = ROOT / "include/usp_fullscreen_map_runs.h"
-    if args.check:
-        if not target.exists() or target.read_text() != content:
-            raise RuntimeError("Regenerate fullscreen map cache spans")
-    else:
-        target.write_text(content)
+    _publish_header(args.output, content, args.check)
     logger.info(
         "Map spans: {} regions={} buffer_bytes={} source_sha256={}",
         count,

@@ -1,0 +1,67 @@
+#include "shelly_status465.h"
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <cmath>
+#include <mutex>
+
+using usp_shelly_status465::Reason;
+using usp_shelly_status465::never;
+static uint64_t tick;
+static uint64_t millis_64() { return tick; }
+namespace network {
+bool connected = true;
+bool is_connected() { return connected; }
+}
+// ACTUAL_TYPES_AND_METHODS
+
+int main() {
+  ShellyPro3EmClient device;
+  ShellyPro3EmClient::Snapshot good;
+  good.complete = good.reachable = good.model_verified = true;
+  good.reason = Reason::Ready;
+  for (auto &phase : good.channels) { phase.valid = true; phase.voltage = 218; }
+  assert(device.snapshot().last_success_ms == never);
+  tick = 0; device.commit_(good, 0);
+  assert(device.snapshot().last_success_ms == 0);
+  tick = 20000; assert(device.snapshot().complete);
+  tick++; auto stale = device.snapshot();
+  assert(!stale.complete && stale.reason == Reason::Stale);
+  for (auto &phase : stale.channels) assert(!phase.valid && std::isnan(phase.voltage));
+  tick = (1ULL << 32) + 10;
+  assert(device.snapshot().reason == Reason::Stale);
+  device.commit_(good, 0);
+  network::connected = false;
+  assert(device.snapshot().reason == Reason::NoNetwork);
+  network::connected = true;
+  const auto last = tick;
+  ++tick;
+  ShellyPro3EmClient::Snapshot bad;
+  for (Reason reason : {Reason::Auth, Reason::NoResponse, Reason::HttpError,
+                        Reason::Identity, Reason::Incomplete}) {
+    bad.reason = reason;
+    device.commit_(bad, 0);
+    auto result = device.snapshot();
+    assert(!result.complete && result.reason == reason && result.last_success_ms == last);
+    for (auto &phase : result.channels) assert(!phase.valid && std::isnan(phase.voltage));
+  }
+  device.commit_(good, 0);
+  assert(device.snapshot().complete && device.snapshot().last_success_ms == tick);
+  device.invalidate_locked_();
+  device.commit_(good, 0);
+  assert(device.snapshot().reason == Reason::Waiting && device.snapshot().last_success_ms == never);
+  ++tick; device.commit_(good, 1);
+  assert(device.snapshot().complete && device.snapshot().last_success_ms == tick);
+  using usp_shelly_status465::failure;
+  assert(failure(false, 0, false) == Reason::NoNetwork);
+  assert(failure(true, 401, false) == Reason::Auth && failure(true, 403, true) == Reason::Auth);
+  assert(failure(true, 0, false) == Reason::NoResponse);
+  assert(failure(true, 500, true) == Reason::HttpError);
+  assert(failure(true, 200, false) == Reason::Identity);
+  assert(failure(true, 200, true) == Reason::Incomplete);
+  using usp_shelly_status465::age;
+  assert(age(never, 0, 1) == "Измерений ещё нет");
+  assert(age(0, 59000, 0) == "Останній вимір · 59 с");
+  assert(age(0, 60000, 1) == "Последний замер · 1 мин");
+  assert(age(0, 3600000, 2) == "Last reading · 1 h");
+}

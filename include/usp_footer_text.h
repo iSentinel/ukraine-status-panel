@@ -11,9 +11,9 @@ enum class Label : unsigned {
 };
 
 inline constexpr const char *LABELS[3][5] = {
-    {"ГОЛОВНА", "МАПА", "ЖИВЛЕННЯ", "ІСТОРІЯ", "НАЛАШТУВАННЯ"},
-    {"ГЛАВНАЯ", "КАРТА", "ПИТАНИЕ", "ИСТОРИЯ", "НАСТРОЙКИ"},
-    {"HOME", "MAP", "POWER", "HISTORY", "SETTINGS"},
+    {"Головна", "Мапа", "Живлення", "Історія", "Налаштування"},
+    {"Главная", "Карта", "Питание", "История", "Настройки"},
+    {"Home", "Map", "Power", "History", "Settings"},
 };
 
 /** Keep the established localization fallback for catalog-only callers. */

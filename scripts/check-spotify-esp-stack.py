@@ -28,16 +28,18 @@ LIMITS = {
 }
 
 
-def require_production_flags(row):
+def require_production_flags(row: dict[str, str]) -> None:
     """Reject stale debug flags before reporting production stack sizes."""
     args = shlex.split(row["command"])
     options = [value for value in args if value.startswith("-O")]
-    assert options == ["-Os"], ("Wrong production optimization", options)
+    if options != ["-Os"]:
+        raise ValueError("Wrong production optimization")
     config = Path(row["directory"]) / "config/sdkconfig.h"
-    assert "#define CONFIG_COMPILER_OPTIMIZATION_SIZE 1" in config.read_text()
+    if "#define CONFIG_COMPILER_OPTIMIZATION_SIZE 1" not in config.read_text().splitlines():
+        raise ValueError("Wrong SDK optimization")
 
 
-def compile_command(row, output):
+def compile_command(row: dict[str, str], output: Path) -> list[str]:
     """Use fresh headers and keep target flags without altering objects."""
     require_production_flags(row)
     arguments = shlex.split(row["command"])
@@ -67,7 +69,7 @@ def compile_command(row, output):
     return command + ["-fstack-usage", "-o", str(output / "stack-target.o")]
 
 
-def measure(output):
+def measure(output: Path) -> dict[str, str]:
     """Bind generated source to canonical headers before target compilation."""
     component = ROOT / "components/usp_spotify_auth"
     generated = BUILD / "src/esphome/components/usp_spotify_auth"
@@ -83,7 +85,8 @@ def measure(output):
         "stage4_state.h",
     ):
         data = (component / name).read_bytes()
-        assert data == (generated / name).read_bytes(), name
+        if data != (generated / name).read_bytes():
+            raise ValueError(f"Generated source mismatch: {name}")
         hashes[name] = hashlib.sha256(data).hexdigest()
     rows = json.loads((BUILD / "build/compile_commands.json").read_text())
     row = next(
@@ -103,25 +106,33 @@ def measure(output):
     return hashes
 
 
-def check_frames(output):
-    """Reject missing, dynamic or over-budget stack frames."""
+def parse_frame(line: str) -> tuple[str, int]:
+    """Validate a compiler stack-usage row before evaluating budgets."""
+    symbol, size, kind = line.split("\t")
+    if not symbol or not size.isascii() or not size.isdecimal() or len(size) > 10:
+        raise ValueError("Invalid ESP stack frame")
+    amount = int(size)
+    if kind != "static" or amount > 3072:
+        raise ValueError("Unbounded or oversized ESP stack frame")
+    return symbol, amount
+
+
+def check_frames(output: Path) -> dict[str, int]:
+    """Reject missing, duplicate, dynamic or over-budget stack frames."""
     rows = (output / "stack-target.su").read_text().splitlines()
+    frames = [parse_frame(line) for line in rows]
     measured = {}
     for symbol, limit in LIMITS.items():
-        matches = [line for line in rows if symbol + "(" in line]
-        assert len(matches) == 1, (symbol, matches)
-        _, size, kind = matches[0].split("\t")
-        assert kind == "static", (symbol, kind)
-        measured[symbol] = int(size)
-        assert int(size) <= limit, (symbol, size, limit)
-    for line in rows:
-        symbol, size, kind = line.split("\t")
-        assert int(size) <= 3072, ("Oversized ESP frame", symbol, size)
-        assert kind == "static", ("Unbounded ESP frame", symbol, kind)
+        matches = [size for name, size in frames if symbol + "(" in name]
+        if len(matches) != 1:
+            raise ValueError(f"Missing or duplicate ESP stack frame: {symbol}")
+        if matches[0] > limit:
+            raise ValueError(f"ESP stack budget exceeded: {symbol}")
+        measured[symbol] = matches[0]
     return measured
 
 
-def main():
+def main() -> None:
     """Save release evidence; hardware stability is checked separately."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)

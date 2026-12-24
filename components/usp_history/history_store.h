@@ -81,6 +81,11 @@ class HistoryStore : public Component {
   std::string event_summary_compact(size_t newest_index, uint8_t language) const;
   std::string quality_text(uint8_t language) const;
   std::string quality_detail(uint8_t language) const;
+  /**
+   * Start time (epoch seconds) of the alert that is still going on in this
+   * region, or 0 when there is no alert or its start is not in history.
+   */
+  uint32_t threat_since(uint16_t region) const;
 
  protected:
   bool record_(EventType type, uint16_t region, int value, int aux,

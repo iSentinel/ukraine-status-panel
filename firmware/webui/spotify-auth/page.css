@@ -11,3 +11,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 footer{margin:24px 0}[hidden]{display:none!important}
 
 #hint{color:#a6b4c8}
+.inline{display:flex;gap:8px}.inline input{flex:1}ol{padding-left:24px}li{margin:6px 0}

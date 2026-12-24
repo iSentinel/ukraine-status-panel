@@ -1,0 +1,186 @@
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <mutex>
+#include <string>
+#include <thread>
+
+class OutageClient {
+ public:
+  static constexpr size_t MAX_DAY_SLOTS = 8;
+  enum class DayStatus { UNKNOWN, WAITING, SCHEDULE_APPLIES, EMERGENCY, NO_OUTAGES };
+  enum class SlotType : uint8_t { UNKNOWN=0, NOT_PLANNED=1, DEFINITE=2, POSSIBLE=3 };
+  struct OutageSlot { uint16_t start_min{0}, end_min{0}; SlotType type{}; };
+  struct DaySchedule {
+    std::string date;
+    DayStatus status{DayStatus::UNKNOWN};
+    bool current{false};
+    size_t count{0};
+    std::array<OutageSlot, MAX_DAY_SLOTS> slots{};
+  };
+  struct TodaySlotFrame {
+    struct Slot { uint16_t start_min{0}, end_min{0}; uint8_t type{0}; };
+    bool valid{false}, confirmed{false};
+    uint32_t sequence{0};
+    size_t count{0};
+    std::array<Slot, MAX_DAY_SLOTS> slots{};
+  };
+  struct PowerViewFrame {
+    TodaySlotFrame timeline{};
+    uint8_t group{0}, subgroup{1};
+    bool configured{false}, stale{true}, fetch_ok{false}, tomorrow_valid{false};
+    DayStatus today_status{DayStatus::UNKNOWN};
+    DayStatus tomorrow_status{DayStatus::UNKNOWN};
+    std::string group_label{"--"}, today_date{}, tomorrow_date{}, provider_updated{};
+  };
+  struct OutageSnapshot {
+    bool valid{false}, fetch_ok{false};
+    uint8_t group{0};
+    uint32_t sequence{0}, received_ms{0};
+    std::string provider_updated;
+    DaySchedule today{}, tomorrow{};
+  };
+  struct StoredGroup { uint8_t group{0}, subgroup{1}; };
+  mutable std::mutex group_mutex_, state_mutex_;
+  OutageSnapshot snapshot_{};
+  StoredGroup stored_group_{};
+  uint32_t clock_ms_{101}, stale_after_ms_{200};
+  uint32_t millis() const { return clock_ms_; }
+  bool day_current_(const DaySchedule &day, bool) const {
+    return snapshot_.valid && day.current;
+  }
+  PowerViewFrame power_view_frame() const;
+};
+
+@METHOD@
+
+void set_generation(OutageClient &client, uint32_t index) {
+  std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+  const bool odd = index % 2 != 0;
+  const uint8_t group = odd ? 10 : 11;
+  client.stored_group_.group = group;
+  client.stored_group_.subgroup = odd ? 1 : 2;
+  client.snapshot_ = {};
+  auto &state = client.snapshot_;
+  state.valid = true;
+  state.group = group;
+  state.sequence = index;
+  state.received_ms = 100;
+  state.fetch_ok = true;
+  state.provider_updated = odd ? "source_10" : "source_11";
+  state.today.current = true;
+  state.today.status = OutageClient::DayStatus::SCHEDULE_APPLIES;
+  state.today.date = odd ? "2026-11-19" : "2026-11-20";
+  state.today.count = 1;
+  state.today.slots[0] = {uint16_t(group * 10), uint16_t(group * 10 + 60),
+                          OutageClient::SlotType::DEFINITE};
+  state.tomorrow.current = true;
+  state.tomorrow.status = OutageClient::DayStatus::WAITING;
+  state.tomorrow.date = odd ? "2026-11-20" : "2026-11-21";
+}
+
+void check_consistent(const OutageClient::PowerViewFrame &frame) {
+  assert(frame.configured && frame.timeline.valid && frame.timeline.confirmed);
+  assert(frame.timeline.count == 1 && frame.fetch_ok && !frame.stale);
+  assert(frame.tomorrow_valid);
+  if (frame.group == 10) {
+    assert(frame.subgroup == 1 && frame.group_label == "10.1");
+    assert(frame.today_date == "2026-11-19");
+    assert(frame.tomorrow_date == "2026-11-20");
+    assert(frame.provider_updated == "source_10");
+  } else {
+    assert(frame.group == 11 && frame.subgroup == 2);
+    assert(frame.group_label == "11.2");
+    assert(frame.today_date == "2026-11-20");
+    assert(frame.tomorrow_date == "2026-11-21");
+    assert(frame.provider_updated == "source_11");
+  }
+  assert(frame.timeline.slots[0].start_min == frame.group * 10);
+  assert(frame.timeline.slots[0].end_min == frame.group * 10 + 60);
+  assert(frame.timeline.slots[0].type == 2);
+}
+
+void concurrent_generations() {
+  OutageClient client;
+  set_generation(client, 1);
+  std::atomic<bool> active{true};
+  std::thread producer([&]() {
+    for (uint32_t i = 2; i <= 20000; ++i) set_generation(client, i);
+    active.store(false, std::memory_order_release);
+  });
+  uint32_t inspected = 0;
+  while (active.load(std::memory_order_acquire) || inspected < 20000) {
+    check_consistent(client.power_view_frame());
+    ++inspected;
+    if (inspected >= 30000) break;
+  }
+  producer.join();
+  check_consistent(client.power_view_frame());
+  assert(inspected >= 20000);
+  std::puts("R43305_POWER_VIEW_ATOMIC=PASS generations20000 readers20000");
+}
+
+void invalidation_and_quality() {
+  OutageClient client;
+  set_generation(client, 1);
+  client.clock_ms_ = 301;
+  auto frame = client.power_view_frame();
+  assert(frame.timeline.valid && !frame.timeline.confirmed && frame.stale);
+  client.clock_ms_ = 101;
+  {
+    std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+    client.snapshot_.fetch_ok = false;
+  }
+  frame = client.power_view_frame();
+  assert(frame.timeline.valid && !frame.timeline.confirmed && !frame.fetch_ok);
+  set_generation(client, 1);
+  {
+    std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+    client.snapshot_.today.status = OutageClient::DayStatus::EMERGENCY;
+    client.snapshot_.tomorrow.current = false;
+  }
+  frame = client.power_view_frame();
+  assert(frame.timeline.valid && !frame.timeline.confirmed);
+  assert(!frame.tomorrow_valid && frame.tomorrow_date.empty());
+}
+
+void group_change_and_day_rollover() {
+  OutageClient client;
+  set_generation(client, 1);
+  {
+    std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+    client.stored_group_.group = 12;
+    client.stored_group_.subgroup = 3;
+    client.snapshot_ = {};
+  }
+  auto frame = client.power_view_frame();
+  assert(frame.configured && frame.group_label == "12.3");
+  assert(!frame.timeline.valid && frame.today_date.empty());
+  assert(frame.provider_updated.empty() && !frame.timeline.confirmed);
+  set_generation(client, 1);
+  {
+    std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+    client.snapshot_.today.current = false;
+  }
+  frame = client.power_view_frame();
+  assert(!frame.timeline.valid && frame.today_date.empty());
+  {
+    std::scoped_lock lock(client.group_mutex_, client.state_mutex_);
+    client.stored_group_.group = 0;
+    client.snapshot_ = {};
+  }
+  frame = client.power_view_frame();
+  assert(!frame.configured && frame.group_label == "--");
+  assert(!frame.timeline.valid && frame.timeline.count == 0);
+}
+
+int main() {
+  concurrent_generations();
+  invalidation_and_quality();
+  group_change_and_day_rollover();
+  std::puts("R43305_POWER_VIEW_NATIVE=PASS coherent_group_date_quality_slots "
+            "stale_cached_emergency_day_rollover");
+}

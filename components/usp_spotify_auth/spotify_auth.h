@@ -22,7 +22,11 @@
 #include "freertos/task.h"
 
 namespace esphome::usp_spotify_auth {
-enum class Route : uint8_t { NONE, PAGE, PAGE_JS, PAGE_CSS, RETURN_JS, STATUS, BEGIN, CALLBACK, CANCEL };
+enum class Route : uint8_t {
+  NONE, PAGE, PAGE_JS, PAGE_CSS, RETURN_JS, STATUS,
+  PLAYER_STATUS, PLAYER_PLAY, PLAYER_PAUSE, PLAYER_NEXT, PLAYER_PREVIOUS,
+  BEGIN, CALLBACK, CANCEL
+};
 
 /** Private authenticated HTTP adapter with a dedicated internal-stack token worker with PSRAM data. */
 class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
@@ -31,7 +35,10 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
  public:
   ~SpotifyAuthApi() override;
   void on_shutdown() override;
-  /** Build-time registered application metadata; Client Secret is never used. */
+  /**
+   * Optional build-time Client ID. A Client ID saved from the Web UI replaces it.
+   * The Client Secret is never used.
+   */
   void set_application_client_id(const std::string &value) {
     usp_spotify_auth_return::copy_field(this->application_client_id_, value);
   }
@@ -79,6 +86,16 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   bool request_shuffle_toggle();
   bool request_repeat(usp_spotify_modes::Repeat mode);
   bool request_queue_add(std::string_view uri);
+  /** Like: save the current track to Liked Songs, or remove it if already there. */
+  bool request_like_toggle();
+  /** Copy what the LCD "Like" button should show; never waits for the worker. */
+  bool copy_like(usp_spotify_library::View *output);
+  /** Ask the worker to read the playlists or the recently played tracks once. */
+  bool request_library_refresh(usp_spotify_library_lists::Kind kind);
+  /** Copy the last list the worker read; never waits for the worker. */
+  bool copy_library_list(usp_spotify_library_lists::List *output,uint32_t *updated_at=nullptr);
+  /** Play one playlist or track from the library window on the active device. */
+  bool request_play(std::string_view uri);
   bool copy_devices(usp_spotify_devices::Catalog *output,uint32_t *catalog_revision=nullptr,
                     uint32_t *updated_at=nullptr);
   bool copy_queue(usp_spotify_queue::Queue *output,uint32_t *updated_at=nullptr);
@@ -93,15 +110,24 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   void poll_stage4_reads_();
   void poll_devices_(uint32_t,std::string_view,std::string_view);
   void poll_queue_(uint32_t,std::string_view,std::string_view);
+  void poll_library_(uint32_t generation);
+  void poll_library_list_(uint32_t generation,std::string_view token,std::string_view scope,
+                          usp_spotify_library_lists::Kind kind);
+  bool copy_item_uri_(std::array<char,usp_spotify_playback::MAX_ITEM_URI+1> *output);
   void clear_stage4_state_();
-  bool clear_session_and_advance_();
+  bool clear_session_and_advance_(std::string_view client = {});
   static bool control_current_(void *, const usp_spotify_controls::Request &);
   static bool transfer_current_(void *, const usp_spotify_devices::TransferRequest &);
   static bool value_current_(void *, const usp_spotify_value_controls::Request &);
   static bool mode_current_(void *, const usp_spotify_modes::Request &);
   static bool queue_current_(void *, const usp_spotify_queue::AddRequest &);
-  bool application_configured_() const;
-  bool application_matches_(const usp_spotify_auth_form::Form &) const;
+  static bool library_current_(void *, const usp_spotify_library::ChangeRequest &);
+  static bool play_current_(void *, const usp_spotify_queue::AddRequest &);
+  bool redirect_configured_() const;
+  bool client_configured_() const;
+  bool application_accepts_(const usp_spotify_auth_form::Form &) const;
+  void load_saved_client_();
+  bool save_client_(std::string_view client);
   static void worker_entry_(void *);
   Route route_(web_server_idf::AsyncWebServerRequest *request) const;
   bool plain_body_(web_server_idf::AsyncWebServerRequest *request) const;
@@ -112,6 +138,11 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   void begin_(web_server_idf::AsyncWebServerRequest *, const usp_spotify_auth_form::Form &);
   void callback_(web_server_idf::AsyncWebServerRequest *, const usp_spotify_auth_form::Form &);
   void status_(web_server_idf::AsyncWebServerRequest *);
+  /** Return bounded playback capability state; tokens and account data stay private. */
+  void player_status_(web_server_idf::AsyncWebServerRequest *);
+  /** Queue one fixed active-device command through the existing worker. */
+  void player_control_(web_server_idf::AsyncWebServerRequest *, Route);
+  static bool player_control_route_(Route);
   const char *session_storage_state_();
   void asset_(web_server_idf::AsyncWebServerRequest *, Route);
   usp_spotify_controls::Coordinator control_coordinator_;
@@ -120,6 +151,8 @@ class SpotifyAuthApi : public Component, public web_server_idf::AsyncWebHandler,
   RAMUniquePtr<usp_spotify_stage4_binding::ReadWorkspace> stage4_workspace_;
   RAMUniquePtr<char[]> stage4_body_;
   std::atomic<bool> devices_refresh_requested_{false},queue_refresh_requested_{false};
+  // Library list to read: 0 none, 1 playlists, 2 recently played.
+  std::atomic<uint8_t> library_refresh_requested_{0};
   std::atomic<uint32_t> generation_{0};
   RAMUniquePtr<usp_spotify_session::Workspace> session_workspace_;
   usp_spotify_session::IdfStorage session_storage_;

@@ -25,13 +25,26 @@ class Cache {
  public:
   /** Shutdown signals cancellation without waiting for a rendering/state lock. */
   void stop() { stopped_.store(true,std::memory_order_release); }
-  /** Component passes only a current-generation, permitted artwork URL. */
-  void select(uint32_t session, std::string_view url) {
+  /** Keep one decoded cover for the selected media identity. */
+  void select(uint32_t session, uint64_t media_key, std::string_view url) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!session_seen_ || session_ != session) {
-      session_seen_ = true;session_ = session;plan_.clear();invalidate_();
+    if (!session_seen_ || session_ != session) this->reset_session_(session);
+    if (!media_key) {
+      this->clear_media_();
+      return;
     }
+    if (media_key_ == media_key) {
+      this->select_late_source_(url);
+      return;
+    }
+    media_key_ = media_key;
+    source_selected_ = usp_spotify_artwork::allowed_url(url);
     if (plan_.select(url)) invalidate_();
+  }
+  /** Keep pixels during a temporary poll or token refresh in this session. */
+  void retain(uint32_t session) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!session_seen_ || session_ != session) this->reset_session_(session);
   }
   /** A callback may wait for a short metadata/source change, never for HTTPS. */
   bool current(uint64_t ticket) {
@@ -88,6 +101,25 @@ class Cache {
       return guard.owner->current(guard.ticket);
     }
   };
+  void reset_session_(uint32_t session) {
+    session_seen_ = true;
+    session_ = session;
+    media_key_ = 0;
+    source_selected_ = false;
+    plan_.clear();
+    invalidate_();
+  }
+  void clear_media_() {
+    if (!media_key_ && !source_selected_) return;
+    media_key_ = 0;
+    source_selected_ = false;
+    if (plan_.select({})) invalidate_();
+  }
+  void select_late_source_(std::string_view url) {
+    if (source_selected_ || !usp_spotify_artwork::allowed_url(url)) return;
+    source_selected_ = true;
+    if (plan_.select(url)) invalidate_();
+  }
   /** Called under cache lock; writers and displayed loans remain allocated. */
   void invalidate_() { current_ticket_ = 0;frames_.select(0); }
   Work begin_(uint32_t now) {
@@ -148,7 +180,9 @@ class Cache {
   usp_spotify_frames::Frames frames_;
   usp_spotify_artwork_buffers::Buffers buffers_;
   uint64_t current_ticket_{0},visible_ticket_{0};
-  uint32_t session_{0};bool session_seen_{false};
+  uint64_t media_key_{0};
+  uint32_t session_{0};
+  bool session_seen_{false},source_selected_{false};
   std::atomic<bool> stopped_{false};
 };
 static_assert(sizeof(Cache) <= 512, "Only bounded metadata belongs in Cache");

@@ -2,9 +2,9 @@
 namespace usp_sound_controls_text {
 enum class Label : unsigned { SOUND_ON = 0, SOUND_OFF = 1, BUZZER_TEST = 2 };
 inline constexpr const char *LABELS[3][3] = {
-  {"ЗВУК: УВІМК", "ЗВУК: ВИМК", "ТЕСТ БУЗЕРА"},
-  {"ЗВУК: ВКЛ", "ЗВУК: ВЫКЛ", "ТЕСТ БУЗЗЕРА"},
-  {"SOUND: ON", "SOUND: OFF", "BUZZER TEST"}
+  {"Звук: увімк", "Звук: вимк", "Тест бузера"},
+  {"Звук: вкл", "Звук: выкл", "Тест буззера"},
+  {"Sound: on", "Sound: off", "Buzzer test"}
 };
 constexpr unsigned language_index(unsigned language) {
   return language < 2 ? language : 2;

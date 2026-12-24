@@ -25,6 +25,8 @@ def arguments():
     """Use a fresh evidence directory so failed runs remain reviewable."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path)
+    parser.add_argument("--source-yaml", type=Path,
+                        default=ROOT / "firmware/ukraine-status-panel.yaml")
     parser.add_argument(
         "--lvgl-root", type=Path, default=os.environ.get("USP_LVGL_ROOT")
     )
@@ -34,10 +36,10 @@ def arguments():
     return args
 
 
-def fixture(directory):
+def fixture(directory, source):
     """Bind native input rectangles to the actual canonical YAML controls."""
     layout = load("power_layout", ROOT / "tests/power-touch-layout.py")
-    report = layout.evidence()
+    report = layout.evidence(source)
     directory.mkdir()
     lines = []
     for row in report["rows"]:
@@ -58,7 +60,7 @@ def build_and_test(args, directory):
     """Compile actual LVGL, then test edges, outside points and global swipes."""
     directory.mkdir(exist_ok=False)
     fixture_dir = directory / "fixture"
-    fixture(fixture_dir)
+    fixture(fixture_dir, args.source_yaml)
     gate = load("lvgl_gate", ROOT / "tests/lcd-navigation-lvgl-native.py")
     args.controller_include = ROOT / "include"
     args.sanitize = True

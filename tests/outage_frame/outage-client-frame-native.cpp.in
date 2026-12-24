@@ -1,0 +1,79 @@
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+class OutageClient {
+ public:
+  static constexpr size_t MAX_DAY_SLOTS = 8;
+  enum class SlotType : uint8_t { UNKNOWN=0, NOT_PLANNED=1, DEFINITE=2, POSSIBLE=3 };
+  struct Slot {
+    uint16_t start_min{0};
+    uint16_t end_min{0};
+    SlotType type{SlotType::UNKNOWN};
+  };
+  struct TodaySlotFrame {
+    struct Slot { uint16_t start_min{0}, end_min{0}; uint8_t type{0}; };
+    bool valid{false};
+    bool confirmed{false};
+    uint32_t sequence{0};
+    size_t count{0};
+    std::array<Slot,MAX_DAY_SLOTS> slots{};
+  };
+  enum class DayStatus { UNKNOWN, WAITING, SCHEDULE_APPLIES, EMERGENCY, NO_OUTAGES };
+  struct DaySchedule {
+    bool current{true};
+    DayStatus status{DayStatus::SCHEDULE_APPLIES};
+    size_t count{0};
+    std::array<Slot,MAX_DAY_SLOTS> slots{};
+  };
+  struct OutageSnapshot { uint32_t sequence{0}, received_ms{0}; bool fetch_ok{true}; DaySchedule today{}; };
+  uint32_t stale_after_ms_{5};
+  uint32_t clock_{0};
+  uint32_t millis() const { return clock_; }
+  mutable std::mutex state_mutex_;
+  OutageSnapshot snapshot_{};
+  bool day_current_(const DaySchedule &day, bool) const { return day.current; }
+  TodaySlotFrame today_slot_frame() const;
+};
+@METHOD@
+int main() {
+  OutageClient client;
+  client.snapshot_.today.count = 1;
+  client.snapshot_.today.slots[0] = {600,660,OutageClient::SlotType::DEFINITE};
+  const auto initial = client.today_slot_frame();
+  assert(initial.valid && initial.count == 1 && initial.slots[0].start_min == 600);
+  std::thread writer([&]() {
+    for (uint32_t index=0; index<10000; ++index) {
+      std::lock_guard<std::mutex> guard(client.state_mutex_);
+      client.snapshot_.sequence = index;
+      client.snapshot_.today.slots[0] =
+          index % 2 ? OutageClient::Slot{600,660,OutageClient::SlotType::DEFINITE}
+                    : OutageClient::Slot{1200,1260,OutageClient::SlotType::POSSIBLE};
+    }
+  });
+  for (size_t index=0; index<10000; ++index) {
+    const auto frame=client.today_slot_frame();
+    assert(frame.valid && frame.count==1);
+    const auto &slot=frame.slots[0];
+    assert((slot.start_min==600 && slot.end_min==660 && slot.type==2) ||
+           (slot.start_min==1200 && slot.end_min==1260 && slot.type==3));
+  }
+  writer.join();
+  assert(client.today_slot_frame().confirmed);
+  client.snapshot_.fetch_ok = false;
+  assert(client.today_slot_frame().valid && !client.today_slot_frame().confirmed);
+  client.snapshot_.fetch_ok = true;
+  client.clock_ = 6;
+  assert(!client.today_slot_frame().confirmed);
+  client.clock_ = 0;
+  client.snapshot_.today.status = OutageClient::DayStatus::EMERGENCY;
+  assert(!client.today_slot_frame().confirmed);
+  client.snapshot_.today.status = OutageClient::DayStatus::NO_OUTAGES;
+  assert(client.today_slot_frame().confirmed);
+  client.snapshot_.today.current = false;
+  assert(!client.today_slot_frame().valid);
+  std::puts("R43305_OUTAGE_SNAPSHOT=PASS concurrent_10000 one_lock whole_generation");
+}

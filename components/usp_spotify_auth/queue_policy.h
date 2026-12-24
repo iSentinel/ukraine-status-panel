@@ -96,11 +96,19 @@ inline bool parse(JsonObjectConst root,Queue*out){
 
 struct Facts{uint32_t updated_at{0};bool valid{false},active{false},restricted{true};};
 struct AddRequest{uint64_t ticket{0};uint32_t generation{0},facts_revision{0},expires_at{0};std::array<char,MAX_URI+1> uri{};};
-class AddPlan{
+/** Addresses the queue accepts: one track or one podcast episode. */
+inline bool queue_uri(std::string_view uri){return spotify_uri(uri);}
+/**
+ * One-tap rules for "send this Spotify address to the active device".
+ * `Valid` decides which addresses are allowed: AddPlan (queue) takes tracks
+ * and episodes; the library window uses the same rules for "play now".
+ */
+template<bool (*Valid)(std::string_view)>
+class BasicAddPlan{
  public:
   void session(uint32_t generation,std::string_view scope){std::lock_guard<std::mutex>lock(mutex_);generation_=generation;modify_scope_=usp_spotify_controls::has_scope(scope,"user-modify-playback-state");facts_={};++facts_revision_;reset_();outcome_=Outcome::NONE;}
   void facts(uint32_t generation,const Facts&facts){std::lock_guard<std::mutex>lock(mutex_);if(generation!=generation_)return;facts_=facts;++facts_revision_;if(phase_==Phase::QUEUED)reset_();}
-  uint64_t request(uint32_t generation,std::string_view uri,uint32_t now){std::unique_lock<std::mutex>lock(mutex_,std::try_to_lock);if(!lock.owns_lock()||phase_!=Phase::IDLE||!base_(generation,now)||!spotify_uri(uri))return 0;AddRequest r{};r.ticket=next_ticket_++;r.generation=generation;r.facts_revision=facts_revision_;r.expires_at=now+REQUEST_TTL_MS;copy_ascii(r.uri,uri);queued_=r;phase_=Phase::QUEUED;outcome_=Outcome::NONE;return r.ticket;}
+  uint64_t request(uint32_t generation,std::string_view uri,uint32_t now){std::unique_lock<std::mutex>lock(mutex_,std::try_to_lock);if(!lock.owns_lock()||phase_!=Phase::IDLE||!base_(generation,now)||!Valid(uri))return 0;AddRequest r{};r.ticket=next_ticket_++;r.generation=generation;r.facts_revision=facts_revision_;r.expires_at=now+REQUEST_TTL_MS;copy_ascii(r.uri,uri);queued_=r;phase_=Phase::QUEUED;outcome_=Outcome::NONE;return r.ticket;}
   bool take(uint32_t generation,uint32_t now,AddRequest*out){std::lock_guard<std::mutex>lock(mutex_);if(!out||phase_!=Phase::QUEUED||!current_(generation,queued_,now)){if(phase_==Phase::QUEUED)reset_();return false;}loan_=queued_;queued_={};phase_=Phase::IN_FLIGHT;*out=loan_;return true;}
   bool current(uint32_t generation,const AddRequest&r,uint32_t now){std::lock_guard<std::mutex>lock(mutex_);return phase_==Phase::IN_FLIGHT&&same_(loan_,r)&&current_(generation,r,now);}
   bool finish(const AddRequest&r,int status,bool complete){std::lock_guard<std::mutex>lock(mutex_);if(phase_!=Phase::IN_FLIGHT||!same_(loan_,r))return false;outcome_=classify_(status,complete);reset_();return true;}
@@ -108,12 +116,13 @@ class AddPlan{
  private:
   bool fresh_(uint32_t now)const{return facts_.valid&&uint32_t(now-facts_.updated_at)<QUEUE_TTL_MS;}
   bool base_(uint32_t generation,uint32_t now)const{return generation==generation_&&modify_scope_&&fresh_(now)&&facts_.active&&!facts_.restricted;}
-  bool current_(uint32_t generation,const AddRequest&r,uint32_t now)const{return generation==generation_&&r.generation==generation_&&r.facts_revision==facts_revision_&&int32_t(r.expires_at-now)>0&&spotify_uri(r.uri.data())&&base_(generation,now);}
+  bool current_(uint32_t generation,const AddRequest&r,uint32_t now)const{return generation==generation_&&r.generation==generation_&&r.facts_revision==facts_revision_&&int32_t(r.expires_at-now)>0&&Valid(r.uri.data())&&base_(generation,now);}
   static bool same_(const AddRequest&a,const AddRequest&b){return a.ticket==b.ticket&&a.generation==b.generation&&a.facts_revision==b.facts_revision&&a.expires_at==b.expires_at&&a.uri==b.uri;}
   static Outcome classify_(int status,bool complete){if(complete&&status==204)return Outcome::CONFIRMED;if(status==401)return Outcome::REAUTH;if(status==403)return Outcome::FORBIDDEN;if(status==429)return Outcome::RATE_LIMIT;return Outcome::RETRY;}
   void reset_(){queued_={};loan_={};phase_=Phase::IDLE;}
   mutable std::mutex mutex_;Facts facts_{};AddRequest queued_{},loan_{};uint64_t next_ticket_{1};uint32_t generation_{0},facts_revision_{0};Phase phase_{Phase::IDLE};Outcome outcome_{Outcome::NONE};bool modify_scope_{false};
 };
 static_assert(sizeof(Queue)<=8192,"Queue model must stay bounded");
+using AddPlan=BasicAddPlan<queue_uri>;
 static_assert(sizeof(AddPlan)<=512,"Queue add policy must stay bounded metadata");
 } // namespace usp_spotify_queue

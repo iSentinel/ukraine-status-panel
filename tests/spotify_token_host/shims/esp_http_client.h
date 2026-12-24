@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cassert>
 #include <functional>
-enum {HTTP_METHOD_POST,HTTP_METHOD_GET,HTTP_METHOD_PUT,HTTP_TRANSPORT_OVER_SSL,HTTP_EVENT_ON_HEADER,HTTP_EVENT_ON_DATA,HTTP_EVENT_REDIRECT};
+enum {HTTP_METHOD_POST,HTTP_METHOD_GET,HTTP_METHOD_PUT,HTTP_TRANSPORT_OVER_SSL,HTTP_EVENT_ON_HEADER,HTTP_EVENT_ON_DATA,HTTP_EVENT_REDIRECT,HTTP_METHOD_DELETE};
 struct esp_http_client_event_t {
   int event_id;void *user_data;char *header_key=nullptr,*header_value=nullptr;
   void *data=nullptr;int data_len=0;
@@ -28,6 +28,7 @@ inline std::vector<RequestRecord> requests;
 inline std::atomic<int> artwork_calls{0},control_calls{0};
 inline std::string control_response;
 inline int control_status=204;
+inline bool control_complete=true;
 inline std::vector<std::pair<std::string,std::string>> control_headers;
 inline std::function<void()> before_control;
 inline std::string artwork_response;
@@ -45,7 +46,7 @@ inline std::string player_response;
 inline std::function<void()> before_perform;
 inline bool fail_init=false,fail_prepare=false,fail_perform=false,complete=true,null_data=false,negative_data=false,slow=false;
 inline void reset() {
-  control_calls=0;control_response.clear();control_status=204;control_headers.clear();before_control={};
+  control_calls=0;control_response.clear();control_status=204;control_complete=true;control_headers.clear();before_control={};
   requests.clear();artwork_calls=0;artwork_response.clear();artwork_status=200;artwork_headers.clear();
   before_perform={};response_headers.clear();headers.clear();posted.clear();response="{}";player_response.clear();calls=cleanups=token_calls=player_calls=0;status=200;player_status=204;split_spotify=false;
   fail_init=fail_prepare=fail_perform=null_data=negative_data=slow=false;complete=true;
@@ -91,5 +92,10 @@ inline int esp_http_client_perform(HostClient *client) {
   return fail_perform?ESP_FAIL:ESP_OK;
 }
 inline int esp_http_client_get_status_code(HostClient *client) {return client->selected_status;}
-inline bool esp_http_client_is_complete_data_received(HostClient *) {return http_fixture::complete;}
+inline bool esp_http_client_is_complete_data_received(HostClient *client) {
+  const bool player=client && client->config.url &&
+      std::string(client->config.url).find("api.spotify.com/v1/me/player")!=std::string::npos;
+  const bool control=player && client->config.method!=HTTP_METHOD_GET;
+  return control ? http_fixture::control_complete : http_fixture::complete;
+}
 inline int esp_http_client_cleanup(HostClient *client) {++http_fixture::cleanups;delete client;return ESP_OK;}

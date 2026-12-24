@@ -20,7 +20,10 @@ def compile_case(compiler, source, output, manager=False):
         str(ROOT / "tests" / source),
     ]
     if manager:
-        command.append(str(ROOT / "components/usp_alarm/alarm_manager.cpp"))
+        command.extend([
+            str(ROOT / "components/usp_alarm/alarm_manager.cpp"),
+            str(ROOT / "tests/alarm_host/alarm-nvs-mock.cpp"),
+        ])
     subprocess.run(command + ["-o", str(output)], check=True)
     subprocess.run([str(output)], check=True)
 

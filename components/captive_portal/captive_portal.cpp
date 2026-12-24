@@ -81,6 +81,9 @@ void CaptivePortal::handle_wifisave(AsyncWebServerRequest *request) {
 void CaptivePortal::setup() {
   // Disable loop by default - will be enabled when captive portal starts
   this->disable_loop();
+  // Register in front of the Web UI handlers. The portal only claims
+  // requests while the setup access point is on (see canHandle()).
+  this->base_->add_first_handler_without_auth(this);
 #ifdef USE_PROVISIONING
   // The captive portal is a provisioning surface: once the provisioning window
   // has closed, stop serving it. WiFi's own closed-callback shuts down the
@@ -98,9 +101,6 @@ void CaptivePortal::setup() {
 }
 void CaptivePortal::start() {
   this->base_->init();
-  if (!this->initialized_) {
-    this->base_->add_handler_without_auth(this);
-  }
 
   network::IPAddress ip = wifi::global_wifi_component->wifi_soft_ap_ip();
 
@@ -114,7 +114,6 @@ void CaptivePortal::start() {
   this->dns_server_->start(53, ESPHOME_F("*"), ip);
 #endif
 
-  this->initialized_ = true;
   this->active_ = true;
 
   // Enable loop() now that captive portal is active
@@ -124,6 +123,12 @@ void CaptivePortal::start() {
 }
 
 void CaptivePortal::handleRequest(AsyncWebServerRequest *req) {
+  // The open access point offers only the Wi-Fi setup page. Button presses,
+  // settings changes and every other non-GET request are refused here.
+  if (req->method() != HTTP_GET) {
+    req->send(403, ESPHOME_F("text/plain"), ESPHOME_F("Only Wi-Fi setup is available on this network"));
+    return;
+  }
 #ifdef USE_ESP32
   char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = req->url_to(url_buf);

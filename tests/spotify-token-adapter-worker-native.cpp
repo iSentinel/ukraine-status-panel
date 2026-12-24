@@ -57,7 +57,7 @@ void lifecycle(SpotifyAuthApi &api) {
   host_time=360100;api.loop();assert(!api.take_token_request(&output));
 }
 void malformed(SpotifyAuthApi &api) {
-  post(api,"begin","client_id=other123&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",400);
+  post(api,"begin","client_id=other%20123&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",400);
   post(api,"begin","client_id=client123&redirect_uri=https%3A%2F%2Fother.test%2Fcb",400);
   post(api,"begin","client_id=x&redirect_uri=http%3A%2F%2F192.168.1.2%2F",400);
   post(api,"callback","state=x&state=y&code=z",400);

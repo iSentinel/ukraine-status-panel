@@ -22,10 +22,9 @@ def unknown_tag(loader, tag, node):
     return loader.construct_mapping(node)
 
 
-def load_config():
+def load_config(path=ROOT / "firmware/ukraine-status-panel.yaml"):
     """Read the production document without loading secret values."""
     ReferenceLoader.add_multi_constructor("!", unknown_tag)
-    path = ROOT / "firmware/ukraine-status-panel.yaml"
     return yaml.load(path.read_text(), Loader=ReferenceLoader)
 
 

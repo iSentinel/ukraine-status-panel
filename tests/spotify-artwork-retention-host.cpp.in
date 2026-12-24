@@ -1,0 +1,252 @@
+// Actual SpotifyAuthApi publication methods are inserted by the Python runner.
+#include "artwork_cache.h"
+#include "artwork_transport.h"
+#include "playback_worker_engine.h"
+#include "control_playback.h"
+#include "stage4_playback_facts.h"
+#include <ArduinoJson.h>
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <mutex>
+using State = usp_spotify_playback_worker::PlaybackState;
+using Kind = usp_spotify_playback::ResponseKind;
+using Phase = usp_spotify_tokens::Phase;
+using Picture = usp_spotify_artwork_cache::Picture;
+constexpr const char *A = "https://i.scdn.co/image/albumA";
+constexpr const char *B = "https://i.scdn.co/image/albumB";
+
+struct ControlBoundary {
+  template<class Facts> void facts(uint32_t, const Facts &) {}
+};
+struct StageBoundary {
+  template<class... Args> void transfer_action(Args...) {}
+  template<class... Args> void value_facts(Args...) {}
+  template<class... Args> void mode_facts(Args...) {}
+  template<class... Args> void queue_facts(Args...) {}
+};
+namespace esphome::usp_spotify_auth {
+class SpotifyAuthApi {
+ public:
+  bool publish(uint32_t generation, usp_spotify_tokens::Phase phase);
+  bool publish(uint32_t generation,
+                       const usp_spotify_playback_worker::PlaybackState &state);
+  uint32_t generation() const { return generation_.load(); }
+  void clear_stage4_state_() { ++control_clears; }
+  std::mutex state_mutex_;
+  std::atomic<bool> exchange_available_{true}, stop_worker_{false};
+  std::atomic<uint32_t> generation_{1};
+  Phase worker_phase_{Phase::CONNECTED};
+  State playback_state_{};
+  usp_spotify_artwork_cache::Cache artwork_cache_;
+  ControlBoundary control_coordinator_;
+  std::unique_ptr<StageBoundary> stage4_coordinator_;
+  unsigned control_clears{0};
+};
+/* ACTUAL_PUBLICATION_METHODS */
+}
+struct Clock {
+  uint32_t now() const { return 100; }
+};
+struct Transport {
+  unsigned calls{0};
+  esphome::usp_spotify_auth::ArtworkResult perform(
+      const usp_spotify_artwork::Request &request, uint8_t *output, size_t capacity,
+      bool (*current)(void *), void *owner) {
+    assert(request.ticket && current(owner) && capacity > 0);
+    output[0] = static_cast<uint8_t>(++calls);
+    return {200, 1, true, true, false, {}};
+  }
+};
+struct Decoder {
+  unsigned calls{0};
+  usp_spotify_artwork_decode::Result decode(
+      const uint8_t *input, size_t size, void *workspace, uint16_t *pixels,
+      size_t capacity, usp_spotify_artwork_decode::Image &image,
+      bool (*current)(void *), void *owner) {
+    assert(size == 1 && workspace && capacity >= 1 && current(owner));
+    ++calls; pixels[0] = input[0]; image = {1, 1};
+    return usp_spotify_artwork_decode::Result::OK;
+  }
+};
+static State state(Kind kind = Kind::JSON, uint64_t key = 101,
+                   const char *url = A, bool playing = true) {
+  State value{};
+  value.kind = kind;
+  if (kind != Kind::JSON) return value;
+  value.snapshot.valid = true;
+  value.snapshot.has_item = key != 0;
+  value.snapshot.media_key = key;
+  value.snapshot.is_playing = playing;
+  std::snprintf(value.snapshot.image_url.data(), value.snapshot.image_url.size(),
+                "%s", url);
+  return value;
+}
+struct Scene {
+  esphome::usp_spotify_auth::SpotifyAuthApi api;
+  Clock clock;
+  Transport transport;
+  Decoder decoder;
+  Picture first{};
+  void start() {
+    assert(api.publish(1, state()));
+    api.artwork_cache_.step(transport, decoder, clock);
+    assert(api.artwork_cache_.present([&](const Picture *picture) {
+      assert(picture); first = *picture; return true;
+    }));
+    assert(transport.calls == 1 && decoder.calls == 1);
+  }
+  void retained() {
+    api.artwork_cache_.step(transport, decoder, clock);
+    unsigned changes = 0;
+    assert(api.artwork_cache_.present([&](const Picture *) { ++changes; return true; }));
+    assert(changes == 0 && transport.calls == 1 && decoder.calls == 1);
+    assert(first.pixels[0] == 1);
+  }
+  void cleared() {
+    unsigned clears = 0;
+    assert(api.artwork_cache_.present([&](const Picture *picture) {
+      assert(!picture); ++clears; return true;
+    }));
+    assert(clears == 1);
+  }
+};
+static void transient(Kind kind) {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(kind)));
+  scene.retained();
+  assert(scene.api.publish(1, state()));
+  scene.retained();
+}
+static void retry_case() { transient(Kind::RETRY); }
+static void rate_case() { transient(Kind::RATE_LIMIT); }
+static void empty_case() { transient(Kind::EMPTY); }
+static void no_item_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(Kind::JSON, 0)));
+  scene.retained();
+}
+static void refresh_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, Phase::EXCHANGING));
+  assert(scene.api.control_clears == 1);
+  scene.retained();
+}
+static void pause_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(Kind::JSON, 101, B, false)));
+  scene.retained();
+  assert(scene.api.publish(1, state(Kind::JSON, 101, A, true)));
+  scene.retained();
+}
+static void switch_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(Kind::JSON, 102, B)));
+  scene.api.artwork_cache_.step(scene.transport, scene.decoder, scene.clock);
+  assert(scene.api.artwork_cache_.present([&](const Picture *picture) {
+    assert(picture && picture->ticket != scene.first.ticket);
+    return true;
+  }));
+  assert(scene.transport.calls == 2 && scene.decoder.calls == 2);
+}
+static void same_album_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(Kind::JSON, 102, A)));
+  scene.retained();
+}
+static void private_case() {
+  Scene scene; scene.start();
+  auto value = state(); value.snapshot.private_session = true;
+  assert(scene.api.publish(1, value));
+  scene.cleared();
+}
+static void forbidden_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, state(Kind::FORBIDDEN)));
+  scene.cleared();
+}
+static void logout_case() {
+  Scene scene; scene.start();
+  scene.api.generation_ = 2;
+  assert(scene.api.publish(2, Phase::IDLE));
+  scene.cleared();
+}
+static void reauth_case() {
+  Scene scene; scene.start();
+  assert(scene.api.publish(1, Phase::REAUTH));
+  scene.cleared();
+}
+static void new_session_retry_case() {
+  Scene scene; scene.start();
+  scene.api.generation_ = 2;
+  assert(scene.api.publish(2, state(Kind::RETRY)));
+  scene.cleared();
+}
+static void stale_case() {
+  Scene scene; scene.start();
+  assert(!scene.api.publish(0, state(Kind::FORBIDDEN)));
+  scene.retained();
+}
+static JsonDocument document() {
+  JsonDocument value;
+  value["device"] = nullptr; value["progress_ms"] = 0; value["is_playing"] = true;
+  auto item = value["item"].to<JsonObject>();
+  item["type"] = "track"; item["name"] = "Song"; item["duration_ms"] = 1000;
+  item["id"] = "trackA";
+  item["artists"].to<JsonArray>().add<JsonObject>()["name"] = "Artist";
+  auto album = item["album"].to<JsonObject>();
+  album["name"] = "Album";
+  album["images"].to<JsonArray>().add<JsonObject>()["url"] = A;
+  return value;
+}
+static uint64_t identity(const JsonDocument &value) {
+  usp_spotify_playback::PlaybackSnapshot parsed{};
+  assert(usp_spotify_playback::parse_playback(value.as<JsonObjectConst>(), &parsed));
+  return parsed.media_key;
+}
+static void id_stability_case() {
+  auto value = document(); const auto before = identity(value);
+  value["progress_ms"] = 600; value["is_playing"] = false;
+  value["item"]["album"]["images"][0]["url"] = B;
+  assert(identity(value) == before);
+  value["item"]["id"] = "trackB";
+  assert(identity(value) != before);
+}
+static void uri_case() {
+  auto value = document();
+  value["item"]["id"] = nullptr;
+  value["item"]["uri"] = "spotify:local:artist:album:first:1";
+  const auto before = identity(value);
+  value["item"]["uri"] = "spotify:local:artist:album:second:1";
+  assert(identity(value) != before);
+}
+static void fallback_case() {
+  auto value = document();
+  value["item"]["id"] = nullptr;
+  value["item"]["name"] = "ab";
+  value["item"]["artists"][0]["name"] = "c";
+  const auto before = identity(value);
+  value["item"]["name"] = "a";
+  value["item"]["artists"][0]["name"] = "bc";
+  assert(identity(value) != before);
+}
+int main(int argc, char **argv) {
+  assert(argc == 2);
+  struct Case { const char *name; void (*run)(); };
+  const Case cases[] = {
+    {"retry",retry_case},{"rate_limit",rate_case},{"empty",empty_case},
+    {"no_item",no_item_case},{"refresh",refresh_case},{"pause",pause_case},
+    {"switch",switch_case},{"same_album",same_album_case},
+    {"private",private_case},{"forbidden",forbidden_case},{"logout",logout_case},
+    {"reauth",reauth_case},{"new_session_retry",new_session_retry_case},
+    {"stale",stale_case},{"id_stability",id_stability_case},
+    {"uri",uri_case},{"fallback",fallback_case},
+  };
+  for (const auto &test : cases) {
+    if (std::strcmp(argv[1], test.name) != 0) continue;
+    test.run(); std::printf("ARTWORK_RETENTION_CASE=%s PASS\n", test.name); return 0;
+  }
+  return 2;
+}

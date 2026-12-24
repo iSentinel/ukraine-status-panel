@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${1:?usage: $0 <private-production firmware.ota.bin> [output-dir]}"
 OUT="${2:-$ROOT/releases-private}"
-CONFIG="$ROOT/firmware/ukraine-status-panel.yaml"
+CONFIG="${USP_PRODUCTION_CONFIG:-$ROOT/firmware/ukraine-status-panel-production.yaml}"
 TRUST="$ROOT/security/ota-release-trust.json"
 SIGNING_KEY="${USP_OTA_SIGNING_KEY:-$ROOT/.work-state/ota-signing/release-ed25519-private.pem}"
 PYTHON_BIN="${PYTHON_BIN:-$ROOT/../.qa-venv/bin/python3}"

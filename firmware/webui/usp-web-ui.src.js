@@ -40,6 +40,7 @@ for(const [k,u,r,e] of [
   ["saveError","Не підтверджено. Перевірте стан.","Не подтверждено. Проверьте статус.","Unconfirmed. Check state."],
   ["press","Виконати","Выполнить","Run"],
   ["factoryCredentials","Заводські облікові дані","Заводские учётные данные","Factory credentials"],
+  ["openAccess","Пароль не задано, Web UI відкритий","Пароль не задан, Web UI открыт","No password set, Web UI is open"],
   ["customCredentials","Пароль змінено","Пароль изменён","Password changed"],
   ["defaultPassword","Потрібно змінити стандартний пароль","Нужно сменить стандартный пароль","Change the default password"],
   ["on","Увімкнено","Включено","On"],
@@ -68,6 +69,17 @@ for(const [k,u,r,e] of [
   ["spotifyStorage","Сховище сесії","Хранилище сессии","Session storage"],
   ["spotifyRefresh","Оновити стан","Обновить состояние","Refresh status"],
   ["spotifyManage","Керувати входом","Управлять входом","Manage sign-in"],
+  ["spotifyPlayback","Відтворення","Воспроизведение","Playback"],
+  ["spotifyPlaybackHint","Команди виконуються лише для активного пристрою Spotify","Команды выполняются только для активного устройства Spotify","Commands apply only to the active Spotify device"],
+  ["spotifyPlay","Відтворити","Воспроизвести","Play"],
+  ["spotifyPause","Пауза","Пауза","Pause"],
+  ["spotifyNext","Наступний","Следующий","Next"],
+  ["spotifyPrevious","Попередній","Предыдущий","Previous"],
+  ["spotifyPlaying","Відтворюється","Воспроизводится","Playing"],
+  ["spotifyPaused","Пауза","Пауза","Paused"],
+  ["spotifyNoDevice","Немає активного пристрою","Нет активного устройства","No active device"],
+  ["spotifyRestricted","Керування заборонене Spotify","Управление запрещено Spotify","Spotify restricts controls"],
+  ["spotifyCommandPending","Команда виконується…","Команда выполняется…","Command pending…"],
   ["spotifyUnknown","Перевіряємо…","Проверяем…","Checking…"],
   ["spotifyIdle","Не підключено","Не подключено","Not connected"],
   ["spotifyPending","Підключення…","Подключение…","Connecting…"],
@@ -102,6 +114,14 @@ for(const [k,u,r] of [
   ["Panel Backlight","Яскравість","Яркость"],
   [UI_LANGUAGE_ENTITY,"Мова","Язык"],
   ["LCD Mode","Навігація LCD","Навигация LCD"],
+  ["Page Turn Effect","Ефект листання","Эффект листания"],
+  ["Panel Theme","Тема оформлення","Тема оформления"],
+  ["Classic","Класика","Классика"],
+  ["Glass","Скло","Стекло"],
+  ["Tiles","Плитки","Плитки"],
+  ["Night Mode","Нічний режим","Ночной режим"],
+  ["Night Start Hour","Початок ночі (година)","Начало ночи (час)"],
+  ["Night End Hour","Кінець ночі (година)","Конец ночи (час)"],
   ["Alert Palette","Палітра тривог","Палитра тревог"],
   ["Outage Group","Група відключень","Группа отключений"],
   [OUTAGE_GROUP_ENTITY,"Точна група YASNO","Точная группа YASNO"],
@@ -231,7 +251,7 @@ const STATUS_LOCAL = {
 };
 function statusText(locale, value) {
   const raw=String(value ?? "—"), upper=raw.toUpperCase();
-  const securityKey={FACTORY:"factoryCredentials",CUSTOM:"customCredentials",DEFAULT:"defaultPassword"}[upper];
+  const securityKey={OPEN:"openAccess",FACTORY:"factoryCredentials",CUSTOM:"customCredentials",DEFAULT:"defaultPassword"}[upper];
   if (securityKey) return (STRINGS[locale] || STRINGS.en)[securityKey];
   const i=["LIVE","STALE","NO DATA","NOT DETECTED","ERROR"].indexOf(upper);
   return i < 0 ? raw : STATUS_LOCAL[locale]?.[i] || raw;
@@ -239,7 +259,7 @@ function statusText(locale, value) {
 function badgeClass(value) {
   const v = String(value || "").toUpperCase();
   if (/^(LIVE|CUSTOM|OK|ON|CONNECTED|COMPLETE)$/.test(v)) return "good";
-  if (/FACTORY|STALE|FALLBACK|INCOMPLETE/.test(v)) return "warn";
+  if (/^OPEN$|FACTORY|STALE|FALLBACK|INCOMPLETE/.test(v)) return "warn";
   if (/DEFAULT|ERROR|FAIL|OFFLINE|DISCONNECTED/.test(v)) return "bad";
   if (/^NO |NOT DETECTED|NONE/.test(v)) return "quiet";
   return "";
@@ -259,6 +279,9 @@ class UspApp extends HTMLElement {
     this.__uspPrivate_focusTab = "";
     this.__uspSpotify = {state:"unknown", session_storage:"unknown", exchange_available:false,
       loaded:false, loading:false, error:"", updated_at:0};
+    this.__uspSpotifyPlayer = {connected:false, snapshot_valid:false, active_device:false,
+      restricted:true, playing:false, allowed_mask:0, command_busy:false, outcome:0,
+      loaded:false, loading:false, command_pending:false, error:"", updated_at:0};
     this.__uspPrivate_entityCards = new Map();
     this.__uspTextDrafts = new Map();
     this.__uspTextControls = new Map();
@@ -279,7 +302,10 @@ class UspApp extends HTMLElement {
     this.__uspPrivate_events.addEventListener("ping", e => {
       try { this.__uspPrivate_meta = JSON.parse(e.data); } catch (_) {}
       this.sc(true);
-      if (this.__uspPrivate_activeTab === "spotify") this.__uspLoadSpotifyStatus(false);
+      if (this.__uspPrivate_activeTab === "spotify") {
+        this.__uspLoadSpotifyStatus(false);
+        this.__uspLoadSpotifyPlayer(false);
+      }
       if (!this.__uspPrivate_rendered) this.queue();
       else this.uf();
     });
@@ -298,6 +324,7 @@ class UspApp extends HTMLElement {
         const previousLocale = this.__uspPrivate_locale;
         this.__uspPrivate_entities.set(value.id, {...(previous || {}), ...value});
         if (value.name === UI_LANGUAGE_ENTITY) this.__uspPrivate_locale = localeFromLanguage(value.value ?? value.state);
+        if (value.name === "Panel Theme") document.documentElement.dataset.theme = String(value.value ?? value.state).toLowerCase();
         if (value.name === "Setup Status" && String(value.state ?? value.value) !== "COMPLETE" && !tabPreference()) this.__uspPrivate_activeTab = "setup";
         if (!this.__uspPrivate_rendered || !previous || previousLocale !== this.__uspPrivate_locale || (this.__uspPrivate_activeTab === "setup" && document.activeElement === document.body)) this.queue();
         else if (this.__uspPrivate_activeTab !== "setup") this.patch(value.id);
@@ -353,7 +380,10 @@ class UspApp extends HTMLElement {
     this.__uspPrivate_focusTab = focusTab ? tab : "";
     tabPreference(tab);
     this.queue();
-    if (tab === "spotify") this.__uspLoadSpotifyStatus(true);
+    if (tab === "spotify") {
+      this.__uspLoadSpotifyStatus(true);
+      this.__uspLoadSpotifyPlayer(true);
+    }
   }
   __uspTabKey(event, tab) {
     if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
@@ -583,6 +613,48 @@ class UspApp extends HTMLElement {
     if (state==="blocked") return t.spotifyStorageBlocked;
     return state==="unknown" ? t.spotifyUnknown : t.spotifyStorageError;
   }
+  async __uspLoadSpotifyPlayer(force = false) {
+    const current=this.__uspSpotifyPlayer, now=Date.now();
+    if (current.loading || current.command_pending || (!force && current.loaded && now-current.updated_at < 3000)) return;
+    current.loading=true;current.error="";this.queue();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+    try {
+      const response=await fetch("/usp/spotify/player/status",{credentials:"same-origin",cache:"no-store",signal:controller.signal});
+      const data=await response.json();
+      const mask=Number(data?.allowed_mask),outcome=Number(data?.outcome);
+      if(!response.ok || data?.ok!==true || !Number.isInteger(mask) || mask<0 || mask>15 ||
+          !Number.isInteger(outcome) || outcome<0 || outcome>10) throw new Error("invalid");
+      this.__uspSpotifyPlayer={connected:data.connected===true,snapshot_valid:data.snapshot_valid===true,
+        active_device:data.active_device===true,restricted:data.restricted===true,playing:data.playing===true,
+        allowed_mask:mask,command_busy:data.command_busy===true,outcome,loaded:true,loading:false,
+        command_pending:false,error:"",updated_at:Date.now()};
+    } catch (_) {
+      this.__uspSpotifyPlayer={...current,loaded:true,loading:false,command_pending:false,error:"status",updated_at:Date.now()};
+    } finally { clearTimeout(timer); this.queue(); }
+  }
+  async __uspSpotifyCommand(action) {
+    const allowed=new Set(["play","pause","next","previous"]), player=this.__uspSpotifyPlayer;
+    if (!allowed.has(action) || player.command_pending) return;
+    player.command_pending=true;player.error="";this.queue();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+    try {
+      const response=await fetch(`/usp/spotify/player/${action}`,{method:"POST",credentials:"same-origin",cache:"no-store",signal:controller.signal});
+      if(response.status!==202) throw new Error(`HTTP ${response.status}`);
+      const data=await response.json();
+      if(data?.ok!==true || data?.queued!==true) throw new Error("invalid");
+      setTimeout(()=>this.__uspLoadSpotifyPlayer(true),900);
+    } catch (error) {
+      player.error=String(error.message||"command");
+    } finally { clearTimeout(timer); player.command_pending=false; this.queue(); }
+  }
+  __uspSpotifyPlaybackText(t,player) {
+    if (!player.loaded || player.loading) return t.spotifyUnknown;
+    if (player.error) return t.spotifyError;
+    if (!player.connected || !player.snapshot_valid || !player.active_device) return t.spotifyNoDevice;
+    if (player.restricted) return t.spotifyRestricted;
+    if (player.command_pending || player.command_busy) return t.spotifyCommandPending;
+    return player.playing ? t.spotifyPlaying : t.spotifyPaused;
+  }
   /** Dedicated Stage5 configuration/status surface; secrets are never copied into the DOM. */
   spotifyPanel(t) {
     const section=node("section","usp-group"),card=node("article","usp-card control"),status=this.__uspSpotify;
@@ -597,7 +669,21 @@ class UspApp extends HTMLElement {
     refresh.dataset.focusKey="spotify-refresh";refresh.disabled=status.loading;refresh.onclick=()=>this.__uspLoadSpotifyStatus(true);
     actions.append(manage,refresh);
     card.append(node("div","usp-muted",t.spotifyHint),connection,storageRow,actions);
-    section.append(node("h2","",t.spotifySetup),card);
+    const player=this.__uspSpotifyPlayer,playerCard=node("article","usp-card control usp-spotify-player");
+    const playerState=node("span",`usp-pill ${player.error?"bad":player.playing?"good":player.active_device?"quiet":"warn"}`,this.__uspSpotifyPlaybackText(t,player));
+    const playerRow=node("div","usp-row");playerRow.append(node("span","usp-name",t.spotifyPlayback),playerState);
+    const controls=node("div","usp-actions usp-spotify-controls");
+    const previous=node("button","",t.spotifyPrevious),play=node("button","usp-primary",player.playing?t.spotifyPause:t.spotifyPlay),next=node("button","",t.spotifyNext);
+    const ready=status.state==="connected"&&player.loaded&&!player.loading&&!player.command_pending&&!player.command_busy&&!player.error;
+    previous.disabled=!ready||!(player.allowed_mask&8);next.disabled=!ready||!(player.allowed_mask&4);
+    const playBit=player.playing?2:1;play.disabled=!ready||!(player.allowed_mask&playBit);
+    previous.dataset.focusKey="spotify-previous";play.dataset.focusKey="spotify-playback";next.dataset.focusKey="spotify-next";
+    previous.onclick=()=>this.__uspSpotifyCommand("previous");
+    play.onclick=()=>this.__uspSpotifyCommand(player.playing?"pause":"play");
+    next.onclick=()=>this.__uspSpotifyCommand("next");
+    controls.append(previous,play,next);
+    playerCard.append(playerRow,node("div","usp-muted",t.spotifyPlaybackHint),controls);
+    section.append(node("h2","",t.spotifySetup),card,node("h2","usp-spotify-heading",t.spotifyPlayback),playerCard);
     return section;
   }
   maintenancePanel(t) {

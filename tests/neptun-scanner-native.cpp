@@ -190,10 +190,48 @@ void alerts() {
   assert(!parse<AlertScanner>(R"({"raions":"oblasts"})").complete());
 }
 
+
+/** Reject incomplete regional alerts without clearing a prior good result. */
+void malformed_alert_schema() {
+  const std::string healthy =
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[]})";
+  const std::string escaped =
+      R"({"ra\u0069ons":[{"\u006eame":"Київ","level":"yellow"}],"oblasts":[]})";
+  const std::array<std::string, 13> bad = {{
+      R"({"raions":[{"name":"Київ","level":null}],"oblasts":[]})",
+      R"({"raions":[{"name":"Київ"}],"oblasts":[]})",
+      R"({"raions":[42],"oblasts":[]})",
+      R"({"raions":[]"oblasts":[]})",
+      R"({"raions":[{"name":"Київ","level":false}],"oblasts":[]})",
+      R"({"raions":[{"name":"Київ","level":"red",}],"oblasts":[]})",
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[],})",
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[],"x":01})",
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[],"x":1e})",
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[],"x":true false})",
+      R"({"raions":[{"name":"Київ","level":"red","level":"red"}],"oblasts":[]})",
+      R"({"raions":[],"raions":[],"oblasts":[]})",
+      R"({"raions":[{"name":"Київ","level":"red"}],"oblasts":[false]})",
+  }};
+  for (const size_t chunk : {1, 2, 3, 7, 1024}) {
+    const auto last_good = parse<AlertScanner>(healthy, chunk);
+    assert(last_good.complete());
+    assert(parse<AlertScanner>(escaped, chunk).complete());
+    assert(parse<AlertScanner>(R"({"raions":[],"oblasts":[]})", chunk).complete());
+    auto committed = last_good.result().levels;
+    for (const auto &body : bad) {
+      const auto invalid = parse<AlertScanner>(body, chunk);
+      assert(!invalid.complete());
+      if (invalid.complete()) committed = invalid.result().levels;
+      assert(committed[region_alert_index(31)] == 2);
+    }
+  }
+  std::puts("R433_NEPTUN_SCHEMA=PASS cases13 valid3 chunks5 prior_alert_preserved");
+}
+
 int main(int argc, char **argv) {
   threats();
   active_summary_counts();
-  alerts();
+  alerts(); malformed_alert_schema();
   alerts_unicode_and_normalization();
   unicode_fields(); invalid_unicode_fields(); decoder_capacity();
   std::puts("NEPTUN_JSON_UNICODE=PASS escaped_keys values surrogates fragmented "

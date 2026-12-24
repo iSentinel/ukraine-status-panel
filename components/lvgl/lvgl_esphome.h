@@ -318,6 +318,13 @@ class LvglComponent final : public PollingComponent {
   void set_page_wrap(bool wrap) { this->page_wrap_ = wrap; }
   void set_big_endian(bool big_endian) { this->big_endian_ = big_endian; }
   size_t get_current_page() const;
+  // Read only from the normal LVGL task, never from the RGB ISR.
+  uint32_t get_rgb_late_frame_confirmations() const {
+    return this->frame_late_recoveries_;
+  }
+  uint32_t get_rgb_hard_restart_attempts() const {
+    return this->frame_hard_restarts_;
+  }
   void set_focus_mark(lv_group_t *group) { this->focus_marks_[group] = lv_group_get_focused(group); }
   void restore_focus_mark(lv_group_t *group) {
     auto *mark = this->focus_marks_[group];
@@ -422,6 +429,8 @@ class LvglComponent final : public PollingComponent {
   // so QA quiesces that flush before touching either native framebuffer.
   const void *last_presented_frame_{};
   bool last_presented_frame_complete_{};
+  uint32_t frame_late_recoveries_{};
+  uint32_t frame_hard_restarts_{};
   uint8_t *qa_frame_cache_{};
   size_t qa_frame_cache_bytes_{};
   bool qa_frame_cache_valid_{};

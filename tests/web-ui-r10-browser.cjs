@@ -34,6 +34,7 @@ async function routes(page, script) {
     if (["/api/streets","/api/houses"].includes(url.pathname)) return route.fulfill({json:[]});
     if (url.pathname === "/api/group") return route.fulfill({json:{ok:false}});
     if (url.pathname === "/usp/spotify/auth/status") return route.fulfill({json:{ok:true,state:"connected",exchange_available:true,language:"en",session_storage:"ready"}});
+    if (url.pathname === "/usp/spotify/player/status") return route.fulfill({json:{ok:true,connected:true,snapshot_valid:true,active_device:true,restricted:false,playing:false,allowed_mask:15,command_busy:false,outcome:0}});
     if (/^\/(text|button|select|switch)\//.test(url.pathname)) return route.fulfill({status:200,body:"{}"});
     throw new Error("Unexpected R10 fixture request: "+url.href);
   });

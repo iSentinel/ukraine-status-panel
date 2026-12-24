@@ -50,6 +50,21 @@ std::string status(Api &api) {
   if(request.status==503)return "";
   assert(request.status==200);return request.body;
 }
+std::string player_status(Api &api,int expected=200) {
+  Request request("/usp/spotify/player/status",HTTP_GET);
+  api.handleRequest(&request);
+  if(request.status!=expected)std::cerr<<"PLAYER_STATUS expected="<<expected
+      <<" actual="<<request.status<<" body="<<request.body<<"\n";
+  assert(request.status==expected);return request.body;
+}
+std::string player_post(Api &api,const char *action,std::string body,int expected) {
+  Request request(std::string("/usp/spotify/player/")+action,HTTP_POST,body.size());
+  if(!body.empty())api.handleBody(&request,reinterpret_cast<uint8_t *>(body.data()),body.size(),0,body.size());
+  api.handleRequest(&request);
+  if(request.status!=expected)std::cerr<<"PLAYER_POST action="<<action
+      <<" expected="<<expected<<" actual="<<request.status<<" body="<<request.body<<"\n";
+  assert(request.status==expected);return request.body;
+}
 void grant(Api &api) {
   auto begun=post(api,"begin","client_id=client123&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",200);
   const auto at=begun.find("&state=");assert(at!=std::string::npos);
@@ -83,7 +98,11 @@ void boot(Api &api) {
   configure_application(api);api.setup();grant(api);host_tasks::release();
   wait_until([&](){
     usp_spotify_controls::ControlView view{};
-    return api.copy_controls(&view) && view.allowed_mask==15;
+    usp_spotify_playback_worker::PlaybackState playback{};
+    Api::PlaybackPhase phase=Api::PlaybackPhase::IDLE;
+    return api.copy_controls(&view) && view.allowed_mask==15 &&
+        api.copy_playback(&playback,&phase) &&
+        phase==Api::PlaybackPhase::CONNECTED;
   });
   host_tasks::pause_at_boundary();
 }
@@ -143,6 +162,48 @@ void four_commands() {
   host_tasks::join_all();
 }
 
+/** Private Web routes expose only bounded state and the same one-shot coordinator. */
+void web_control_routes() {
+  reset();
+  {
+    Api api;boot(api);
+    std::string state;
+    wait_until([&](){
+      state=player_status(api);
+      return state.find("\"connected\":true")!=std::string::npos &&
+          state.find("\"snapshot_valid\":true")!=std::string::npos;
+    });
+    assert(state.find("\"active_device\":true")!=std::string::npos);
+    assert(state.find("\"playing\":true")!=std::string::npos);
+    assert(state.find("\"allowed_mask\":15")!=std::string::npos);
+
+    Request query("/usp/spotify/player/status?x=1",HTTP_GET);
+    api.handleRequest(&query);assert(query.status==400);
+    Request wrong("/usp/spotify/player/next",HTTP_GET);
+    api.handleRequest(&wrong);assert(wrong.status==405);
+    player_post(api,"play","x",400);
+
+    const int calls=http_fixture::control_calls.load();
+    player_post(api,"pause","",202);
+    player_post(api,"next","",409);
+    auto busy=player_status(api);
+    assert(busy.find("\"command_busy\":true")!=std::string::npos);
+    auto &body=http_fixture::player_response;
+    const std::string old="\"is_playing\":true";
+    body.replace(body.find(old),old.size(),"\"is_playing\":false");
+    host_tasks::resume();
+    wait_until([&](){return http_fixture::control_calls.load()==calls+1;});
+    host_tasks::pause_at_boundary();
+    assert(http_fixture::requests[http_fixture::requests.size()-2].url==
+        "https://api.spotify.com/v1/me/player/pause");
+    auto observed=player_status(api);
+    assert(observed.find("\"playing\":false")!=std::string::npos);
+    assert(observed.find("\"allowed_mask\":15")!=std::string::npos);
+    host_tasks::resume();
+  }
+  host_tasks::join_all();
+}
+
 /** An expired queued tap never starts HTTP on a later worker iteration. */
 void expired_tap() {
   reset();
@@ -158,11 +219,70 @@ void expired_tap() {
   host_tasks::join_all();
 }
 
+
+/** Spotify 204 has no body; ESP-IDF may report no complete body despite success. */
+void bodyless_204_completion() {
+  reset();
+  {
+    Api api;boot(api);
+    http_fixture::control_status=204;
+    http_fixture::control_response.clear();
+    http_fixture::control_complete=false;
+    auto &body=http_fixture::player_response;
+    const std::string old="\"is_playing\":true";
+    body.replace(body.find(old),old.size(),"\"is_playing\":false");
+    assert(api.request_play_pause());
+    host_tasks::resume();
+    wait_until([](){return http_fixture::control_calls.load()==1;});
+    host_tasks::pause_at_boundary();
+    usp_spotify_controls::ControlView view{};
+    assert(api.copy_controls(&view));
+    assert(view.outcome==usp_spotify_controls::Outcome::ACCEPTED);
+    assert(view.allowed_mask==15);
+    host_tasks::resume();
+  }
+  host_tasks::join_all();
+}
+
+/** A parsed 204 confirms the command even if ESP-IDF reports close/EOF later. */
+void bodyless_204_transport_error_after_status() {
+  reset();
+  {
+    Api api;boot(api);
+    http_fixture::control_status=204;
+    http_fixture::control_response.clear();
+    http_fixture::control_complete=false;
+    http_fixture::fail_perform=true;
+    auto &body=http_fixture::player_response;
+    const std::string old="\"is_playing\":true";
+    body.replace(body.find(old),old.size(),"\"is_playing\":false");
+    assert(api.request_play_pause());
+    host_tasks::resume();
+    wait_until([](){return http_fixture::control_calls.load()==1;});
+    host_tasks::pause_at_boundary();
+    usp_spotify_controls::ControlView view{};
+    assert(api.copy_controls(&view));
+    assert(view.outcome==usp_spotify_controls::Outcome::ACCEPTED);
+    // The injected perform failure also affects the next read-only player GET.
+    // Clear it before requiring command permissions to recover.
+    http_fixture::fail_perform=false;
+    esphome::host_time+=30000;
+    host_tasks::resume();
+    wait_until([&](){return api.copy_controls(&view) && view.allowed_mask==15;});
+    host_tasks::pause_at_boundary();
+    assert(http_fixture::control_calls.load()==1);
+    host_tasks::resume();
+  }
+  host_tasks::join_all();
+}
+
 /** A lost response is observed with GET and is never resent automatically. */
 void uncertain_command() {
   reset();
   {
     Api api;boot(api);
+    // A genuinely lost response has no parsed HTTP status. A parsed 204 is ACK.
+    http_fixture::control_status=0;
     http_fixture::before_control=[](){http_fixture::fail_perform=true;};
     assert(api.request_control(usp_spotify_controls::Command::NEXT));
     host_tasks::resume();wait_until([](){return http_fixture::control_calls.load()==1;});
@@ -287,7 +407,7 @@ void cancelled_get() {
 int main() {
   esphome::web_server_base::WebServerBase base;
   esphome::web_server_base::global_web_server_base=&base;
-  four_commands();expired_tap();uncertain_command();shared_rate_limit();cancelled_flight();
+  four_commands();web_control_routes();expired_tap();bodyless_204_completion();bodyless_204_transport_error_after_status();uncertain_command();shared_rate_limit();cancelled_flight();
   missing_grant();cancelled_get();
-  std::cout<<"SPOTIFY_CONTROLS_BINDING_NATIVE=PASS actual_task actual_parser fixed4 explicit_tap burst expired uncertain_no_replay shared429_logout stale401 owned_token no_network\n";
+  std::cout<<"SPOTIFY_CONTROLS_BINDING_NATIVE=PASS actual_task actual_parser fixed4 explicit_tap burst expired bodyless204 uncertain_no_replay shared429_logout stale401 owned_token no_network\n";
 }

@@ -231,6 +231,13 @@ class AsyncWebServer {
     return *handler;
   }
 
+  /// Put a handler in front of all others, so it is asked first.
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  AsyncWebHandler &addHandlerFirst(AsyncWebHandler *handler) {
+    this->handlers_.insert(this->handlers_.begin(), handler);
+    return *handler;
+  }
+
   httpd_handle_t get_server() { return this->server_; }
 
  protected:

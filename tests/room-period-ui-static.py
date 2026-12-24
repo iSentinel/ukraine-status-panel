@@ -37,8 +37,8 @@ def selector_contract(text: str, profile: str) -> None:
         start = room.index(f"id: {ident}")
         fragment = room[start:start + 420]
         require(f"x: {x}" in fragment, f"{profile}: {ident} x")
-        require("width: 84" in fragment and "height: 48" in fragment,
-                f"{profile}: {ident} touch target")
+        require("width: 84" in fragment and "height: 52" in fragment,
+                f"{profile}: {ident} v3 touch target")
         require(f'text: "{label}"' in fragment, f"{profile}: {ident} text")
         require(f"id(room_history_period) = {value}" in fragment,
                 f"{profile}: {ident} action")
@@ -102,7 +102,7 @@ def main() -> None:
             "aggregate v2 cursor contract missing")
     require("LegacyHourPage" in cpp and "LegacyDayPage" in cpp,
             "aggregate v1 migration reader missing")
-    print("ROOM_PERIOD_UI_STATIC=PASS periods4 touch84x48 sources24h+aggregate model372 counters32 backend_api+cursor_v2")
+    print("ROOM_PERIOD_UI_STATIC=PASS periods4 touch84x52 sources24h+aggregate model372 counters32 backend_api+cursor_v2")
 
 
 if __name__ == "__main__":

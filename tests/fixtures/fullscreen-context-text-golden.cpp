@@ -3,9 +3,9 @@
 #include <iostream>
 #include "usp_fullscreen_context_text.h"
 static const char *old_quality[3][3] = {
-    {"НЕМАЄ ДАНИХ", "АКТУАЛЬНО", "ЗАСТАРІЛО"},
-    {"НЕТ ДАННЫХ", "АКТУАЛЬНО", "УСТАРЕЛО"},
-    {"NO DATA", "LIVE", "STALE"}
+    {"Немає даних", "Актуально", "Застаріло"},
+    {"Нет данных", "Актуально", "Устарело"},
+    {"No data", "Live", "Stale"}
 };
 static const char *old_clear[] = {"Відбій", "Отбой", "Clear"};
 static const char *old_alert[] = {"Тривога", "Тревога", "Alert"};

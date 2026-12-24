@@ -22,22 +22,30 @@ def load(name, path):
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path)
+    parser.add_argument("--source-yaml", type=Path, default=ROOT /
+                        "firmware/ukraine-status-panel.yaml")
+    parser.add_argument("--host-source", type=Path, default=ROOT /
+                        "tests/lvgl_navigation_host")
     parser.add_argument(
         "--lvgl-root", type=Path, default=os.environ.get("USP_LVGL_ROOT")
     )
     args = parser.parse_args()
     if args.lvgl_root is None or not (args.lvgl_root / "lvgl.h").exists():
         parser.error("Set USP_LVGL_ROOT or --lvgl-root to real LVGL sources")
+    if not args.source_yaml.is_file():
+        parser.error("--source-yaml must exist")
+    if not (args.host_source / "CMakeLists.txt").is_file():
+        parser.error("--host-source needs a CMakeLists.txt")
     return args
 
 
-def fixture(directory):
+def fixture(directory, yaml_source):
     layout = load("settings_layout", ROOT / "tests/settings-touch-layout.py")
-    report = layout.evidence()
+    report = layout.evidence(yaml_source)
     directory.mkdir()
     lines = []
     for row in report["rows"]:
-        data = layout.items(ROOT / "firmware/ukraine-status-panel.yaml")[
+        data = layout.items(yaml_source)[
             row["id"]
         ]
         parent = data["parent"]
@@ -62,13 +70,14 @@ def fixture(directory):
 def build_and_test(args, directory):
     directory.mkdir(exist_ok=False)
     fixture_dir = directory / "fixture"
-    fixture(fixture_dir)
+    fixture(fixture_dir, args.source_yaml)
     gate = load("lvgl_gate", ROOT / "tests/lcd-navigation-lvgl-native.py")
     args.controller_include = ROOT / "include"
     args.sanitize = True
     cmake = gate.tool_path("cmake", None)
     ninja = gate.tool_path("ninja", None)
     command = gate.configure_command(args, directory / "build", cmake, ninja)
+    command[2] = str(args.host_source.resolve())
     command.append(f"-DUSP_SETTINGS_TOUCH_FIXTURE_DIR={fixture_dir.resolve()}")
     gate.run_command(command, directory / "configure.log")
     gate.run_command(

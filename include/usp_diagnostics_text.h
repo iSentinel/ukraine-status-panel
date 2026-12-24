@@ -18,9 +18,9 @@ enum class Label : unsigned {
 };
 
 inline constexpr const char *LABELS[3][11] = {
-  {"ДІАГНОСТИКА СИСТЕМИ", "НАЗАД", "ОБЛАДНАННЯ", "RGB екран", "DMA-буфер", "20 рядків", "Сенсор", "Опитування 50 мс", "РОБОТА", "ТЕСТ ДОТИКУ", "ДОТИК: OK"},
-  {"ДИАГНОСТИКА СИСТЕМЫ", "НАЗАД", "ОБОРУДОВАНИЕ", "RGB экран", "DMA-буфер", "20 строк", "Сенсор", "Опрос 50 мс", "РАБОТА", "ТЕСТ КАСАНИЯ", "КАСАНИЕ: OK"},
-  {"SYSTEM DIAGNOSTICS", "BACK", "HARDWARE", "RGB display", "Bounce buffer", "20 lines", "Touch", "Polling 50 ms", "RUNTIME", "TOUCH TEST", "TOUCH: OK"}
+  {"Діагностика системи", "Назад", "Обладнання", "RGB екран", "DMA-буфер", "20 рядків", "Сенсор", "Опитування 50 мс", "Робота", "Тест дотику", "Дотик: OK"},
+  {"Диагностика системы", "Назад", "Оборудование", "RGB экран", "DMA-буфер", "20 строк", "Сенсор", "Опрос 50 мс", "Работа", "Тест касания", "Касание: OK"},
+  {"System diagnostics", "Back", "Hardware", "RGB display", "Bounce buffer", "20 lines", "Touch", "Polling 50 ms", "Runtime", "Touch test", "Touch: OK"}
 };
 
 struct TextRef {

@@ -1,0 +1,14 @@
+# Same as map_region.yaml, but the picture starts hidden.
+# The home map shows only the regions that need attention.
+#
+# Variables: widget, mask, x, y and color, as in map_region.yaml.
+defaults:
+  color: 0x34424E
+image:
+  id: ${widget}
+  hidden: true
+  src: ${mask}
+  x: ${x}
+  y: ${y}
+  image_recolor: ${color}
+  image_recolor_opa: cover

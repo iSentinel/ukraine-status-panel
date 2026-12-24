@@ -16,6 +16,8 @@ constexpr size_t MAX_CONTEXT_NAME = 128;
 constexpr size_t MAX_DEVICE_NAME = 96;
 constexpr size_t MAX_DEVICE_TYPE = 32;
 constexpr size_t MAX_IMAGE_URL = 256;
+/// Track address "spotify:track:<22-character id>" (36 characters), used by "Like".
+constexpr size_t MAX_ITEM_URI = 40;
 
 enum class ItemType : uint8_t { NONE, TRACK, EPISODE, OTHER };
 enum class RepeatState : uint8_t { OFF, CONTEXT, TRACK };
@@ -30,8 +32,10 @@ struct PlaybackSnapshot {
   std::array<char, MAX_DEVICE_NAME + 1> device_name{};
   std::array<char, MAX_DEVICE_TYPE + 1> device_type{};
   std::array<char, MAX_IMAGE_URL + 1> image_url{};
+  std::array<char, MAX_ITEM_URI + 1> item_uri{};  // empty unless a track
   uint32_t progress_ms{0};
   uint32_t duration_ms{0};
+  uint64_t media_key{0};
   uint8_t volume_percent{VOLUME_UNKNOWN};
   ItemType type{ItemType::NONE};
   bool valid{false};
@@ -118,6 +122,43 @@ inline bool nullable_u32(JsonVariantConst value, uint32_t *out) {
   if (!value.is<uint32_t>()) return false;
   *out = value.as<uint32_t>();
   return true;
+}
+
+inline uint64_t media_hash_text(uint64_t hash, std::string_view text) {
+  for (unsigned char ch : text) {
+    hash ^= ch;
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+inline uint64_t media_hash_u32(uint64_t hash, uint32_t value) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
+    hash ^= static_cast<uint8_t>(value >> shift);
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+/** Length framing keeps neighboring fallback fields unambiguous. */
+inline uint64_t media_hash_field(uint64_t hash, std::string_view value) {
+  return media_hash_text(media_hash_u32(hash, value.size()), value);
+}
+
+/** Prefer provider identity; playback progress and image URL are not identity. */
+inline uint64_t media_identity(JsonObjectConst item,
+                               const PlaybackSnapshot &snapshot) {
+  uint64_t hash = media_hash_u32(1469598103934665603ULL,
+                               static_cast<uint32_t>(snapshot.type));
+  std::string_view id;
+  if (text(item["id"], &id) && !id.empty())
+    return media_hash_field(media_hash_text(hash, "spotify-id:"), id);
+  if (text(item["uri"], &id) && !id.empty())
+    return media_hash_field(media_hash_text(hash, "spotify-uri:"), id);
+  hash = media_hash_field(hash, snapshot.item_name.data());
+  hash = media_hash_field(hash, snapshot.artists.data());
+  hash = media_hash_field(hash, snapshot.context_name.data());
+  return media_hash_u32(hash, snapshot.duration_ms);
 }
 
 inline bool image_url(JsonObjectConst image, std::string_view *out) {
@@ -256,6 +297,21 @@ inline bool parse_artists(JsonArrayConst artists, PlaybackSnapshot *out) {
   return found;
 }
 
+/// Keep the track address when it has the expected form; otherwise leave it
+/// empty. A missing address does not make the rest of the answer invalid.
+inline void copy_track_uri(JsonVariantConst value, PlaybackSnapshot *out) {
+  constexpr std::string_view prefix = "spotify:track:";
+  std::string_view uri;
+  if (!text(value, &uri) || uri.size() <= prefix.size() || uri.size() > MAX_ITEM_URI ||
+      uri.substr(0, prefix.size()) != prefix) return;
+  for (const unsigned char ch : uri.substr(prefix.size())) {
+    const bool letter_or_digit = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
+        (ch >= 'a' && ch <= 'z');
+    if (!letter_or_digit) return;
+  }
+  std::memcpy(out->item_uri.data(), uri.data(), uri.size());
+}
+
 inline bool parse_track(JsonObjectConst item, PlaybackSnapshot *out) {
   std::string_view name, album_name;
   JsonObjectConst album = item["album"].as<JsonObjectConst>();
@@ -266,6 +322,7 @@ inline bool parse_track(JsonObjectConst item, PlaybackSnapshot *out) {
       !optional_image(album["images"].as<JsonArrayConst>(), out->image_url)) return false;
   out->duration_ms = item["duration_ms"].as<uint32_t>();
   out->type = ItemType::TRACK;
+  copy_track_uri(item["uri"], out);
   return true;
 }
 
@@ -287,13 +344,18 @@ inline bool parse_item(JsonVariantConst value, PlaybackSnapshot *out) {
   std::string_view type;
   if (item.isNull() || !text(item["type"], &type)) return false;
   out->has_item = true;
-  if (type == "track") return parse_track(item, out);
-  if (type == "episode") return parse_episode(item, out);
-  out->type = ItemType::OTHER;
-  std::string_view name;
-  if (text(item["name"], &name) && !copy_utf8(out->item_name, name)) return false;
-  if (item["duration_ms"].is<uint32_t>()) out->duration_ms = item["duration_ms"].as<uint32_t>();
-  return true;
+  bool parsed = false;
+  if (type == "track") parsed = parse_track(item, out);
+  else if (type == "episode") parsed = parse_episode(item, out);
+  else {
+    out->type = ItemType::OTHER;
+    std::string_view name;
+    parsed = !text(item["name"], &name) || copy_utf8(out->item_name, name);
+    if (parsed && item["duration_ms"].is<uint32_t>())
+      out->duration_ms = item["duration_ms"].as<uint32_t>();
+  }
+  if (parsed) out->media_key = media_identity(item, *out);
+  return parsed;
 }
 
 }  // namespace detail

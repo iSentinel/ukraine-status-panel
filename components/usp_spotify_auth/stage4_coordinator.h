@@ -4,13 +4,15 @@
 #include "value_control_policy.h"
 #include "mode_control_policy.h"
 #include "queue_policy.h"
+#include "library_policy.h"
+#include "library_lists.h"
 #include <array>
 #include <cstring>
 #include <mutex>
 #include <string_view>
 
 namespace usp_spotify_stage4_binding {
-enum class Family : uint8_t { NONE, DEVICE, VALUE, MODE, QUEUE };
+enum class Family : uint8_t { NONE, DEVICE, VALUE, MODE, QUEUE, LIBRARY, PLAY };
 
 /**
  * Main submits through this wrapper; worker dispatches the retained family once.
@@ -31,10 +33,12 @@ class Coordinator {
     generation_=generation;scope_=copied;initialized_=true;
     if(family_!=Family::NONE && !in_flight_) family_=Family::NONE;
     devices_.session(generation,scope);
+    library_.session(generation,scope);
     lock.unlock();
     value_.session(generation,scope);
     modes_.session(generation,scope);
     queue_.session(generation,scope);
+    play_.session(generation,scope);
   }
 
   void device_catalog(uint32_t generation,const usp_spotify_devices::Catalog &catalog,uint32_t now) {
@@ -59,6 +63,7 @@ class Coordinator {
   }
   void queue_facts(uint32_t generation,const usp_spotify_queue::Facts &facts) {
     queue_.facts(generation,facts);
+    play_.facts(generation,facts);  // "play now" needs the same active device
   }
 
   bool api_ready(uint32_t now) { return player_.api_ready(now); }
@@ -123,6 +128,30 @@ class Coordinator {
     return ticket;
   }
 
+  /** One "Like" tap: save (true) or remove (false) the given track. */
+  uint64_t request_like(uint32_t generation,std::string_view uri,bool save,uint32_t now) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(!admit_(generation,now))return 0;
+    const auto ticket=library_.request(generation,uri,save,now);
+    if(ticket)family_=Family::LIBRARY;
+    return ticket;
+  }
+  /** What is known about the last checked track being in Liked Songs. */
+  usp_spotify_library::Saved library_saved(uint32_t generation) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(generation!=generation_)return {};
+    return library_.saved();
+  }
+  bool library_can_change() const { std::lock_guard<std::mutex> lock(mutex_);return library_.can_change(); }
+  bool library_needs_read(uint32_t generation,std::string_view uri) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return generation==generation_&&library_.needs_read(uri);
+  }
+  void library_read(uint32_t generation,std::string_view uri,bool ok,bool saved) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    library_.read_result(generation,uri,ok,saved);
+  }
+
   bool take_transfer(uint32_t generation,uint32_t now,usp_spotify_devices::TransferRequest *out) {
     std::lock_guard<std::mutex> lock(mutex_);
     if(family_!=Family::DEVICE || !player_.api_ready(now) || !devices_.take(generation,now,out))
@@ -148,6 +177,36 @@ class Coordinator {
     in_flight_=true;return true;
   }
 
+  /** "Play now" for one playlist or track from the library window. */
+  uint64_t request_play(uint32_t generation,std::string_view uri,uint32_t now) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(!admit_(generation,now))return 0;
+    const auto ticket=play_.request(generation,uri,now);
+    if(ticket)family_=Family::PLAY;
+    return ticket;
+  }
+  bool take_play(uint32_t generation,uint32_t now,usp_spotify_queue::AddRequest *out) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(family_!=Family::PLAY || !player_.api_ready(now) || !play_.take(generation,now,out))
+      return reject_take_(Family::PLAY);
+    in_flight_=true;return true;
+  }
+  bool current_play(uint32_t generation,const usp_spotify_queue::AddRequest &r,uint32_t now) {
+    std::lock_guard<std::mutex> lock(mutex_);return family_==Family::PLAY&&in_flight_&&player_.api_ready(now)&&play_.current(generation,r,now);
+  }
+  bool finish_play(uint32_t generation,const usp_spotify_queue::AddRequest &r,int status,bool complete,
+                   bool attempted,bool retry_known,bool retry_excessive,uint32_t retry_seconds,uint32_t now) {
+    player_.provider_response(status,attempted,retry_known,retry_excessive,retry_seconds,now);
+    std::lock_guard<std::mutex> lock(mutex_);const bool ok=play_.finish(r,status,complete);release_(Family::PLAY);return ok&&generation==generation_;
+  }
+
+  bool take_library(uint32_t generation,uint32_t now,usp_spotify_library::ChangeRequest *out) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(family_!=Family::LIBRARY || !player_.api_ready(now) || !library_.take(generation,now,out))
+      return reject_take_(Family::LIBRARY);
+    in_flight_=true;return true;
+  }
+
   bool current(uint32_t generation,const usp_spotify_devices::TransferRequest &r,uint32_t now) {
     std::lock_guard<std::mutex> lock(mutex_);return family_==Family::DEVICE&&in_flight_&&player_.api_ready(now)&&devices_.current(generation,r,now);
   }
@@ -161,6 +220,15 @@ class Coordinator {
     std::lock_guard<std::mutex> lock(mutex_);return family_==Family::QUEUE&&in_flight_&&player_.api_ready(now)&&queue_.current(generation,r,now);
   }
 
+  bool current(uint32_t generation,const usp_spotify_library::ChangeRequest &r,uint32_t now) {
+    std::lock_guard<std::mutex> lock(mutex_);return family_==Family::LIBRARY&&in_flight_&&player_.api_ready(now)&&library_.current(generation,r,now);
+  }
+
+  bool finish(uint32_t generation,const usp_spotify_library::ChangeRequest &r,int status,bool complete,
+              bool attempted,bool retry_known,bool retry_excessive,uint32_t retry_seconds,uint32_t now) {
+    player_.provider_response(status,attempted,retry_known,retry_excessive,retry_seconds,now);
+    std::lock_guard<std::mutex> lock(mutex_);const bool ok=library_.finish(r,status,complete);release_(Family::LIBRARY);return ok&&generation==generation_;
+  }
   bool finish(uint32_t generation,const usp_spotify_devices::TransferRequest &r,int status,bool complete,
               bool attempted,bool retry_known,bool retry_excessive,uint32_t retry_seconds,uint32_t now) {
     player_.provider_response(status,attempted,retry_known,retry_excessive,retry_seconds,now);
@@ -205,6 +273,8 @@ class Coordinator {
   usp_spotify_value_controls::Plan value_;
   usp_spotify_modes::Plan modes_;
   usp_spotify_queue::AddPlan queue_;
+  usp_spotify_library::Plan library_;
+  usp_spotify_library_lists::PlayPlan play_;
   std::array<char,513> scope_{};
   uint32_t generation_{0};
   Family family_{Family::NONE};

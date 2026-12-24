@@ -1755,12 +1755,28 @@ void LvglComponent::setup() {
                      YESNO(frame_complete));
           }
           if (!frame_complete) {
-            const bool recovered =
-                rgb_display->recover_native_frame_sync();
-            ESP_LOGW(
-                TAG,
-                "Native RGB frame-complete wait timed out; recovery=%s",
-                YESNO(recovered));
+            // One delayed callback is not enough reason to restart the RGB
+            // controller. Give the in-flight frame a short confirmation window
+            // first; a controller restart is intentionally the last resort.
+            const bool late_complete =
+                rgb_display->wait_native_frame_complete(20);
+            self->last_presented_frame_complete_ = late_complete;
+            if (late_complete) {
+              ++self->frame_late_recoveries_;
+              ESP_LOGW(
+                  TAG,
+                  "Native RGB frame completion was late; recovered_without_restart=%lu",
+                  static_cast<unsigned long>(self->frame_late_recoveries_));
+            } else {
+              const bool recovered =
+                  rgb_display->recover_native_frame_sync();
+              ++self->frame_hard_restarts_;
+              ESP_LOGW(
+                  TAG,
+                  "Native RGB frame timeout confirmed; hard_restart=%lu recovery=%s",
+                  static_cast<unsigned long>(self->frame_hard_restarts_),
+                  YESNO(recovered));
+            }
           }
         }
 

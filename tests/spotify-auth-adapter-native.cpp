@@ -57,7 +57,7 @@ void lifecycle(SpotifyAuthApi &api) {
   host_time=360100;api.loop();assert(!api.take_token_request(&output));
 }
 void malformed(SpotifyAuthApi &api) {
-  post(api,"begin","client_id=other123&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",400);
+  post(api,"begin","client_id=other%20123&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",400);
   post(api,"begin","client_id=client123&redirect_uri=https%3A%2F%2Fother.test%2Fcb",400);
   post(api,"begin","client_id=x&redirect_uri=http%3A%2F%2F192.168.1.2%2F",400);
   post(api,"callback","state=x&state=y&code=z",400);
@@ -166,6 +166,34 @@ void private_assets(SpotifyAuthApi &api) {
     Request query(path(name)+"?code=secret",HTTP_GET);api.handleRequest(&query);assert(query.status==400);
   }
 }
+/** An owner without a build-time Client ID enters their own in the Web UI. */
+void runtime_client() {
+  SpotifyAuthApi api;api.set_application_redirect_uri(REDIRECT);api.set_session_key_id(5);
+  api.setup();assert(!api.is_failed());
+  Request empty(path("status"),HTTP_GET);api.handleRequest(&empty);
+  assert(empty.body.find("\"client_id\":\"\"")!=std::string::npos);
+  assert(empty.body.find("\"redirect_uri\":\"https://return.test/cb\"")!=std::string::npos);
+  api.set_exchange_available(true);
+  post(api,"begin","client_id=ownApp42&redirect_uri=https%3A%2F%2Fother.test%2Fcb",400);
+  const auto body=post(api,"begin","client_id=ownApp42&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",200);
+  assert(body.find("client_id=ownApp42")!=std::string::npos);
+  post(api,"cancel","",200);
+  // Another Spotify app replaces the first one and is remembered.
+  post(api,"begin","client_id=secondApp7&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",200);
+  post(api,"cancel","",200);
+  SpotifyAuthApi restarted;restarted.set_application_client_id(CLIENT);
+  restarted.set_application_redirect_uri(REDIRECT);restarted.set_session_key_id(5);
+  restarted.setup();assert(!restarted.is_failed());
+  Request saved(path("status"),HTTP_GET);restarted.handleRequest(&saved);
+  assert(saved.body.find("\"client_id\":\"secondApp7\"")!=std::string::npos);
+  // A failed write keeps the previous Client ID.
+  restarted.set_exchange_available(true);nvs_fixture::fail_write=true;
+  post(restarted,"begin","client_id=thirdApp9&redirect_uri=https%3A%2F%2Freturn.test%2Fcb",503);
+  nvs_fixture::fail_write=false;
+  Request kept(path("status"),HTTP_GET);restarted.handleRequest(&kept);
+  assert(kept.body.find("\"client_id\":\"secondApp7\"")!=std::string::npos);
+}
+
 void actual_adapter_cases() {
   esphome::web_server_base::WebServerBase base;
   esphome::web_server_base::global_web_server_base=&base;
@@ -177,6 +205,7 @@ void actual_adapter_cases() {
   esphome::host_alloc_fail=true;
   SpotifyAuthApi failed;configure_application(failed);failed.setup();assert(failed.is_failed() && base.protected_handlers==1);
   esphome::host_alloc_fail=false;
+  runtime_client();assert(base.protected_handlers==3);
   esphome::web_server_base::global_web_server_base=nullptr;
   SpotifyAuthApi missing;configure_application(missing);missing.setup();assert(missing.is_failed());
 #else
@@ -184,7 +213,7 @@ void actual_adapter_cases() {
   std::cout<<"SPOTIFY_AUTH_ADAPTER_NOAUTH=PASS registration_blocked\n";
   return;
 #endif
-  std::cout<<"SPOTIFY_AUTH_ADAPTER_NATIVE=PASS actual_entrypoints strict_body chunking callback_once privacy expiry main_try_lock concurrency1000 auth_gate allocation_fail no_provider\n";
+  std::cout<<"SPOTIFY_AUTH_ADAPTER_NATIVE=PASS actual_entrypoints strict_body chunking callback_once privacy expiry main_try_lock concurrency1000 auth_gate allocation_fail runtime_client no_provider\n";
 }
 
 int main(){actual_adapter_cases();host_tasks::join_all();}

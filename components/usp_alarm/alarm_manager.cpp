@@ -1,4 +1,5 @@
 #include "alarm_manager.h"
+#include "alarm_nvs_store.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
@@ -11,12 +12,22 @@ void AlarmManager::setup() {
   preference_ = global_preferences->make_preference<::usp_alarm_schedule::Store>(
       fnv1_hash("usp_alarm_schedule_v1"), true);
   ::usp_alarm_schedule::Store saved{};
-  bool supported = true;
-  if (preference_.load(&saved)) {
+  const auto read_status = AlarmNvsStore::read(&saved);
+  bool supported = read_status == AlarmNvsStore::ReadStatus::LOADED;
+  if (read_status == AlarmNvsStore::ReadStatus::MISSING)
+    supported = preference_.load(&saved);
+  if (read_status == AlarmNvsStore::ReadStatus::UNAVAILABLE) {
+    storage_ok_ = false;
+    status_set_warning("Alarm storage read unavailable");
+  }
+  if (supported) {
     for (const auto &record : saved.slots)
       supported &= record.weekdays == 127 || record.weekdays == 62 || record.weekdays == 65;
-  } else supported = false;
+  }
   const bool loaded = supported && schedule_.restore(saved);
+  // Migrate legacy preferences only once; no periodic idle writes.
+  if (loaded && read_status == AlarmNvsStore::ReadStatus::MISSING)
+    (void) persist_(saved);
   ESP_LOGI(TAG, "Alarm schedules ready slots=3 loaded=%s enabled=%u%u%u",
            YESNO(loaded), slot(0).enabled, slot(1).enabled, slot(2).enabled);
 }
@@ -29,11 +40,13 @@ void AlarmManager::dump_config() {
 
 /** Save only explicit configuration changes and actual firing-day guards. */
 bool AlarmManager::persist_(const ::usp_alarm_schedule::Store &store) {
-  storage_ok_ = preference_.save(&store) && global_preferences->sync();
+  const auto result = AlarmNvsStore::save(store);
+  storage_ok_ = result == AlarmNvsStore::Result::VERIFIED;
   if (storage_ok_) status_clear_warning();
   else {
-    status_set_warning("Alarm storage unavailable");
-    ESP_LOGE(TAG, "Alarm storage failed");
+    const bool uncertain = result == AlarmNvsStore::Result::UNCONFIRMED;
+    status_set_warning(uncertain ? "Alarm save uncertain" : "Alarm storage unavailable");
+    ESP_LOGE(TAG, "Alarm storage %s", uncertain ? "unconfirmed" : "rejected");
   }
   return storage_ok_;
 }
@@ -90,7 +103,11 @@ bool AlarmManager::configure(size_t index, const std::string &text,
              static_cast<unsigned>(index + 1), YESNO(enabled));
     return true;
   }
-  if (!persist_(next.store())) { update_trigger_.trigger(); return false; }
+  if (!persist_(next.store())) {
+    error_code_ = 3;  // Display an explicit persistence-verification failure.
+    update_trigger_.trigger();
+    return false;
+  }
   schedule_ = next;
   firing_retry_pending_ = false;
   ++revisions_[index];

@@ -4,9 +4,9 @@
 #include <iostream>
 using usp_power_page_text::Label;
 constexpr const char *EXPECTED[3][8] = {
-  {"СТАН ЖИВЛЕННЯ", "ФАКТИЧНА МЕРЕЖА", "ОЧІКУВАННЯ", "Фізичний датчик мережі", "ГРАФІК", "НЕМАЄ ДАНИХ", "Сьогодні / Завтра / Тиждень", "ШКАЛА ЖИВЛЕННЯ"},
-  {"СОСТОЯНИЕ ПИТАНИЯ", "ФАКТИЧЕСКАЯ СЕТЬ", "ОЖИДАНИЕ", "Физический датчик сети", "ГРАФИК", "НЕТ ДАННЫХ", "Сегодня / Завтра / Неделя", "ШКАЛА ПИТАНИЯ"},
-  {"POWER HEALTH", "FACTUAL MAINS", "WAITING", "Physical mains sensor", "SCHEDULE", "NO DATA", "Today / Tomorrow / Week", "POWER TIMELINE"}
+  {"Стан живлення", "Фактична мережа", "Очікування", "Фізичний датчик мережі", "Графік", "Немає даних", "Сьогодні / Завтра / Тиждень", "Шкала живлення"},
+  {"Состояние питания", "Фактическая сеть", "Ожидание", "Физический датчик сети", "График", "Нет данных", "Сегодня / Завтра / Неделя", "Шкала питания"},
+  {"Power health", "Factual mains", "Waiting", "Physical mains sensor", "Schedule", "No data", "Today / Tomorrow / Week", "Power timeline"}
 };
 constexpr Label KEYS[8] = {Label::PAGE_TITLE, Label::FACTUAL_MAINS, Label::WAITING, Label::MAINS_SENSOR, Label::SCHEDULE, Label::NO_DATA, Label::RANGE_HINT, Label::POWER_TIMELINE};
 int main() {

@@ -15,17 +15,31 @@
 <p id="error" role="alert" hidden></p>
 <p id="hint" role="status" hidden></p>
 <form id="configuration" method="post">
+<div id="setup" hidden>
+<h2 id="setup-title">One-time Spotify setup</h2>
+<ol>
+<li id="step-1">Open the Spotify developer dashboard, sign in and press Create app.</li>
+<li id="step-2">Paste the return address below into Redirect URIs, tick Web API and save.</li>
+<li id="step-3">Open Settings of the app, copy the Client ID and paste it below.</li>
+<li id="step-4">Press Sign in with Spotify.</li>
+</ol>
+<a id="dashboard" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify developer dashboard</a>
+</div>
 <div id="application-fields">
+<label id="redirect-label" for="redirect">HTTPS return address</label>
+<div class="inline">
+<input id="redirect" type="url" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="redirect-help">
+<button type="button" id="copy-redirect" hidden>Copy</button>
+</div>
+<p id="redirect-help">Use the exact address registered in Spotify.</p>
 <label id="client-label" for="client">Client ID</label>
 <input id="client" maxlength="128" autocomplete="off" spellcheck="false" aria-describedby="client-help">
 <p id="client-help">Copy the public Client ID from your Spotify app settings.</p>
-<label id="redirect-label" for="redirect">HTTPS return address</label>
-<input id="redirect" type="url" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="redirect-help">
-<p id="redirect-help">Use the exact address registered in Spotify.</p>
 </div>
 <div class="actions">
 <button type="submit" id="connect" disabled>Connect Spotify</button>
 <button type="button" id="cancel" disabled>Cancel sign-in</button>
+<button type="button" id="change-app" hidden>Use another Spotify app</button>
 <a id="open-login" target="_blank" rel="noopener noreferrer" hidden>Open sign-in</a>
 </div>
 </form>
@@ -37,7 +51,7 @@
 </section>
 <footer>
 <p id="privacy">No password is requested here. Sign-in is completed on Spotify.</p>
-<a id="docs" href="https://developer.spotify.com/documentation/web-api/concepts/redirect_uri" target="_blank" rel="noopener noreferrer">Spotify app setup</a>
+<a id="docs" href="https://github.com/iSentinel/ukraine-status-panel/blob/main/docs/SPOTIFY_SETUP_EN.md" target="_blank" rel="noopener noreferrer">Step-by-step guide</a>
 </footer>
 </main>
 </body>

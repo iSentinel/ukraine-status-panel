@@ -1,0 +1,11 @@
+{
+  "upstream": "ESPHome",
+  "version": "2026.12.2",
+  "source": "esphome/components/esp32",
+  "modified_files": [
+    "preferences.cpp"
+  ],
+  "original_preferences_sha256": "510c7e68ebbb9237d8d4693f0f10cabebec37cdc9f82af1d40b1d9e3cf011c40",
+  "project_preferences_sha256": "0562b6926aa4ad315349f46bfe0431a583f42dc425b27045d7c2df086e739e6d",
+  "reason": "Never erase stored NVS data automatically when init/open fails or the stored format is unknown; explicit reset still erases."
+}

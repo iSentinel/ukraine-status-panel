@@ -1,5 +1,6 @@
 #pragma once
 #include "neptun_json_string.h"
+#include "neptun_alert_schema.h"
 
 #include <array>
 #include <cstddef>
@@ -31,7 +32,7 @@ class AlertScanner {
   bool is_overflow() const { return result_.overflow; }
   const AlertScanResult &result() const { return result_; }
   bool complete() const {
-    return seen_arrays_ == 3 && root_closed_ && !parse_error_ && !result_.overflow &&
+    return schema_.complete() && seen_arrays_ == 3 && root_closed_ && !parse_error_ && !result_.overflow &&
         object_depth_ == 0 && array_depth_ == 0 && !in_string_;
   }
 
@@ -52,6 +53,7 @@ class AlertScanner {
   void reset_token_();
 
   AlertScanResult result_{};
+  AlertJsonGuard schema_{};
   bool root_closed_{false}, parse_error_{false}, in_alert_array_{false};
   uint8_t expect_array_{0}, seen_arrays_{0};
   uint16_t array_depth_{0}, alert_array_depth_{0};

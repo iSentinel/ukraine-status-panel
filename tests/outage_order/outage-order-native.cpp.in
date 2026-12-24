@@ -1,0 +1,134 @@
+#include <ArduinoJson.h>
+#include "outage_calendar.h"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+namespace esphome::usp_outage {
+std::string safe_text(JsonVariantConst value) {
+  const char *text = value | "";
+  return text == nullptr ? std::string{} : std::string{text};
+}
+class OutageClient {
+ public:
+  static constexpr size_t MAX_DAY_SLOTS=8, WEEK_DAYS=7;
+  enum class SlotType : uint8_t { UNKNOWN=0, NOT_PLANNED=1, DEFINITE=2, POSSIBLE=3 };
+  enum class DayStatus : uint8_t { UNKNOWN=0, WAITING=1, SCHEDULE_APPLIES=2, EMERGENCY=3, NO_OUTAGES=4 };
+  struct OutageSlot {
+    uint16_t start_min{0};
+    uint16_t end_min{0};
+    SlotType type{SlotType::UNKNOWN};
+  };
+  struct DaySchedule {
+    std::string date;
+    DayStatus status{DayStatus::UNKNOWN};
+    size_t count{0};
+    std::array<OutageSlot,MAX_DAY_SLOTS> slots{};
+  };
+  struct OutageSnapshot {
+    std::array<uint16_t,WEEK_DAYS> week_outage_minutes{};
+  };
+  bool parse_day_(JsonObjectConst object, DaySchedule *schedule) const;
+  bool parse_week_(JsonObjectConst slots, OutageSnapshot *snapshot) const;
+  bool append_day_slot_(DaySchedule *schedule, uint16_t start,
+                        uint16_t end, SlotType type) const;
+  bool append_mirror_status_(DaySchedule *schedule, uint8_t hour,
+                             const std::string &status) const;
+  static SlotType parse_slot_type_(const std::string &value);
+  static DayStatus parse_day_status_(const std::string &value);
+};
+@METHODS@
+}
+using esphome::usp_outage::OutageClient;
+
+bool day(OutageClient &client, const char *slot_json, bool expected) {
+  ArduinoJson::JsonDocument doc;
+  const std::string body =
+      std::string(R"({"date":"2026-11-18","status":"ScheduleApplies","slots":)") +
+      slot_json + "}";
+  assert(!ArduinoJson::deserializeJson(doc, body));
+  OutageClient::DaySchedule schedule;
+  const bool ok = client.parse_day_(doc.as<ArduinoJson::JsonObjectConst>(), &schedule);
+  assert(ok == expected);
+  if (ok) {
+    unsigned total = 0;
+    for (size_t i=0; i<schedule.count; ++i) {
+      const auto &s = schedule.slots[i];
+      if (s.type == OutageClient::SlotType::DEFINITE) total += s.end_min-s.start_min;
+    }
+    assert(total <= 1440);
+  }
+  return ok;
+}
+
+bool week(OutageClient &client, const char *slots_json, bool expected,
+          OutageClient::OutageSnapshot *snap) {
+  ArduinoJson::JsonDocument doc;
+  assert(!ArduinoJson::deserializeJson(doc, slots_json));
+  const auto before = snap->week_outage_minutes;
+  const bool result=client.parse_week_(doc.as<ArduinoJson::JsonObjectConst>(), snap);
+  assert(result == expected);
+  if (!result) assert(snap->week_outage_minutes == before);
+  return result;
+}
+
+int main() {
+  OutageClient client;
+  const auto regular =
+      R"([{"start":0,"end":60,"type":"Definite"},)"
+      R"({"start":60,"end":120,"type":"Possible"},)"
+      R"({"start":120,"end":1440,"type":"Definite"}])";
+  day(client, regular, true);
+  day(client, "[]", true);
+  day(client, R"([{"start":60,"end":120,"type":"Definite"},)"
+              R"({"start":0,"end":60,"type":"Definite"}])", false);
+  day(client, R"([{"start":0,"end":120,"type":"Definite"},)"
+              R"({"start":119,"end":121,"type":"Possible"}])", false);
+  day(client, R"([{"start":0,"end":60,"type":"Possible"},)"
+              R"({"start":0,"end":60,"type":"Definite"}])", false);
+  day(client, R"([{"start":0,"end":0,"type":"Definite"}])", false);
+  day(client, R"([{"start":0,"end":1441,"type":"Definite"}])", false);
+  day(client, R"([{"start":1440,"end":1441,"type":"Definite"}])", false);
+  day(client, R"([{"start":0,"end":1,"type":"Definite"},)"
+              R"({"start":1,"end":2,"type":"Definite"},)"
+              R"({"start":2,"end":3,"type":"Definite"},)"
+              R"({"start":3,"end":4,"type":"Definite"},)"
+              R"({"start":4,"end":5,"type":"Definite"},)"
+              R"({"start":5,"end":6,"type":"Definite"},)"
+              R"({"start":6,"end":7,"type":"Definite"},)"
+              R"({"start":7,"end":8,"type":"Definite"},)"
+              R"({"start":8,"end":9,"type":"Definite"}])", false);
+  OutageClient::DaySchedule mirror;
+  assert(client.append_mirror_status_(&mirror,1,"first"));
+  assert(client.append_mirror_status_(&mirror,1,"second"));
+  assert(!client.append_mirror_status_(&mirror,1,"no"));
+  assert(client.append_mirror_status_(&mirror,2,"no"));
+  assert(mirror.count == 1 && mirror.slots[0].start_min==0);
+  assert(mirror.slots[0].end_min==120);
+  OutageClient::OutageSnapshot snapshot;
+  snapshot.week_outage_minutes[0] = 777;
+  week(client,R"({"0":[{"start":0,"end":60,"type":"Definite"},)"
+              R"({"start":60,"end":120,"type":"Possible"},)"
+              R"({"start":120,"end":1440,"type":"Definite"}]})", true, &snapshot);
+  assert(snapshot.week_outage_minutes[0]==1380);
+  week(client,R"({"0":[{"start":60,"end":120,"type":"Definite"},)"
+              R"({"start":0,"end":60,"type":"Definite"}]})",false,&snapshot);
+  week(client,R"({"0":[{"start":0,"end":120,"type":"Definite"},)"
+              R"({"start":60,"end":180,"type":"Possible"}]})",false,&snapshot);
+  week(client,R"({"0":[{"start":0,"end":60,"type":"Definite"},)"
+              R"({"start":60,"end":1450,"type":"Definite"}]})",false,&snapshot);
+  week(client,R"({"0":[{"start":0,"end":60,"type":"Definite"},)"
+              R"({"start":60,"end":60,"type":"Definite"}]})",false,&snapshot);
+  week(client,R"({"0":[{"start":0,"end":1,"type":"Definite"},)"
+              R"({"start":1,"end":2,"type":"Definite"},)"
+              R"({"start":2,"end":3,"type":"Definite"},)"
+              R"({"start":3,"end":4,"type":"Definite"},)"
+              R"({"start":4,"end":5,"type":"Definite"},)"
+              R"({"start":5,"end":6,"type":"Definite"},)"
+              R"({"start":6,"end":7,"type":"Definite"},)"
+              R"({"start":7,"end":8,"type":"Definite"},)"
+              R"({"start":8,"end":9,"type":"Definite"}]})",false,&snapshot);
+  std::puts("R43306_OUTAGE_ORDER=PASS ordered adjacent overlap mixed invalid overflow mirror weekly_atomic");
+}

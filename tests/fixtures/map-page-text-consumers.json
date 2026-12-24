@@ -29,14 +29,6 @@
   ],
   [
     "TEMPERATURE",
-    "i18n_030"
-  ],
-  [
-    "RADIATION",
-    "i18n_031"
-  ],
-  [
-    "GRID",
-    "i18n_032"
+    "region_temperature_caption"
   ]
 ]

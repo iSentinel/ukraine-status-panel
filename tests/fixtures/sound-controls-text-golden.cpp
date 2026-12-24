@@ -4,12 +4,12 @@
 #include <string>
 std::string sound_baseline(unsigned language, bool enabled) {
 if (language == 0U) {
-  return enabled ? std::string("ЗВУК: УВІМК") : std::string("ЗВУК: ВИМК");
+  return enabled ? std::string("Звук: увімк") : std::string("Звук: вимк");
 }
 if (language == 1U) {
-  return enabled ? std::string("ЗВУК: ВКЛ") : std::string("ЗВУК: ВЫКЛ");
+  return enabled ? std::string("Звук: вкл") : std::string("Звук: выкл");
 }
-return enabled ? std::string("SOUND: ON") : std::string("SOUND: OFF");
+return enabled ? std::string("Sound: on") : std::string("Sound: off");
 }
 std::string sound_candidate(unsigned language, bool enabled) {
 if (language == 0U) {
@@ -21,9 +21,9 @@ if (language == 1U) {
 return enabled ? std::string(usp_sound_controls_text::label(language, usp_sound_controls_text::Label::SOUND_ON)) : std::string(usp_sound_controls_text::label(language, usp_sound_controls_text::Label::SOUND_OFF));
 }
 std::string buzzer_baseline(unsigned language) {
-if (language == 0U) return std::string("ТЕСТ БУЗЕРА");
-if (language == 1U) return std::string("ТЕСТ БУЗЗЕРА");
-return std::string("BUZZER TEST");
+if (language == 0U) return std::string("Тест бузера");
+if (language == 1U) return std::string("Тест буззера");
+return std::string("Buzzer test");
 }
 std::string buzzer_candidate(unsigned language) {
 if (language == 0U) return std::string(usp_sound_controls_text::label(language, usp_sound_controls_text::Label::BUZZER_TEST));
@@ -31,9 +31,9 @@ if (language == 1U) return std::string(usp_sound_controls_text::label(language, 
 return std::string(usp_sound_controls_text::label(language, usp_sound_controls_text::Label::BUZZER_TEST));
 }
 constexpr const char *EXPECTED[3][3] = {
-  {"ЗВУК: УВІМК", "ЗВУК: ВИМК", "ТЕСТ БУЗЕРА"},
-  {"ЗВУК: ВКЛ", "ЗВУК: ВЫКЛ", "ТЕСТ БУЗЗЕРА"},
-  {"SOUND: ON", "SOUND: OFF", "BUZZER TEST"}
+  {"Звук: увімк", "Звук: вимк", "Тест бузера"},
+  {"Звук: вкл", "Звук: выкл", "Тест буззера"},
+  {"Sound: on", "Sound: off", "Buzzer test"}
 };
 int main() {
   using usp_sound_controls_text::Label;

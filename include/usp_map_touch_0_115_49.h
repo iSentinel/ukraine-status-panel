@@ -34,7 +34,7 @@ inline uint32_t distance_squared(
 
 // Kyiv City is a selection-only point inside Kyiv Oblast. The alert renderer
 // still keeps the upstream 25-region state array; this hotspot only selects
-// the already-supported JAAM region id 31.
+// the selected-region catalog id 31.
 inline constexpr uint16_t KYIV_CITY_REGION_ID = 31;
 inline constexpr int16_t KYIV_CITY_MAP_X = 292;
 inline constexpr int16_t KYIV_CITY_MAP_Y = 136;

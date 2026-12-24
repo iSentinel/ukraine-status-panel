@@ -10,11 +10,14 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <string_view>
 
 namespace usp_spotify_session {
 constexpr char SESSION_NAMESPACE[]="usp_spotify";
 constexpr char SESSION_RECORD_KEY[]="session_v1";
 constexpr char LOCAL_KEY_RECORD_KEY[]="local_key_v1";
+// Public Spotify Client ID entered by the owner in the Web UI.
+constexpr char CLIENT_RECORD_KEY[]="client_v1";
 constexpr uint8_t LOCAL_KEY_ID=0xFF;
 constexpr size_t LOCAL_KEY_BYTES=32;
 enum class ProtectionMode : uint8_t { NONE, HARDWARE, LOCAL };
@@ -66,6 +69,28 @@ class IdfStorage final : public Storage {
   bool save_local_key(const std::array<uint8_t,LOCAL_KEY_BYTES> &key) {
     if(!can_access_())return false;
     auto result=nvs_set_blob(handle_,LOCAL_KEY_RECORD_KEY,key.data(),key.size());
+    if(result==ESP_OK)result=nvs_commit(handle_);
+    error_.store(result!=ESP_OK);return result==ESP_OK;
+  }
+
+  /**
+   * Read the saved Client ID as a zero-terminated string.
+   * Returns false when nothing is saved yet; that is not a storage error.
+   */
+  bool load_client(char *output,size_t capacity) {
+    if(!output || capacity<2 || !can_access_())return false;
+    std::memset(output,0,capacity);size_t bytes=capacity-1;
+    const auto result=nvs_get_blob(handle_,CLIENT_RECORD_KEY,output,&bytes);
+    if(result==ESP_ERR_NVS_NOT_FOUND){error_.store(false);return false;}
+    const bool ok=result==ESP_OK && bytes>0 && bytes<capacity;
+    if(!ok)std::memset(output,0,capacity);
+    error_.store(!ok);return ok;
+  }
+
+  /** Save the Client ID; it is public, so it is not encrypted. */
+  bool save_client(std::string_view client) {
+    if(client.empty() || !can_access_())return false;
+    auto result=nvs_set_blob(handle_,CLIENT_RECORD_KEY,client.data(),client.size());
     if(result==ESP_OK)result=nvs_commit(handle_);
     error_.store(result!=ESP_OK);return result==ESP_OK;
   }

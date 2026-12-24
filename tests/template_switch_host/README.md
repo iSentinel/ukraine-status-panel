@@ -1,6 +1,6 @@
 # Проверка запуска переключателя звука будильника
 
-Запуск: ESPHOME_BIN=/opt/esphome-2026.10.1/bin/esphome python3
+Запуск: ESPHOME_BIN=/opt/esphome-2026.10.2/bin/esphome python3
 tests/alarm-switch-boot-native.py --build-dir /tmp/usp-alarm-boot-result
 
 Компилируются полные неизменённые switch.cpp и template_switch.cpp, а также

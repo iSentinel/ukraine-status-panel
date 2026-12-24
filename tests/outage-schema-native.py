@@ -30,7 +30,7 @@ std::string safe_text(JsonVariantConst value) {
 class OutageClient {
  public:
   static constexpr size_t MAX_DAY_SLOTS = 8;
-  enum class SlotType : uint8_t { UNKNOWN=0, NOT_PLANNED=1, DEFINITE=2 };
+  enum class SlotType : uint8_t { UNKNOWN=0, NOT_PLANNED=1, DEFINITE=2, POSSIBLE=3 };
   enum class DayStatus : uint8_t {
     UNKNOWN=0, WAITING=1, SCHEDULE_APPLIES=2, EMERGENCY=3, NO_OUTAGES=4
   };
@@ -66,6 +66,11 @@ int main() {
     "date":"2026-10-22T00:00:00+03:00",
     "status":"ScheduleApplies",
     "slots":[{"start":660,"end":870,"type":"Definite"}]
+  })"));
+  assert(decode(client, R"({
+    "date":"2026-10-22T00:00:00+03:00",
+    "status":"ScheduleApplies",
+    "slots":[{"start":870,"end":990,"type":"Possible"}]
   })"));
   assert(decode(client, R"({
     "date":"2026-10-23T00:00:00+03:00",
@@ -104,7 +109,7 @@ int main() {
     "slots":[{"start":120,"end":60,"type":"Definite"}]
   })"));
   std::cout
-      << "OUTAGE_SCHEMA_NATIVE=PASS strict_status slots date fail_closed\n";
+      << "OUTAGE_SCHEMA_NATIVE=PASS strict_status slots definite possible date fail_closed\n";
 }
 '''
 

@@ -218,6 +218,102 @@ def replace_spotify_presentation(text: str) -> str:
     return result
 
 
+PUBLIC_NETWORK_REFRESH = """\
+  - id: refresh_settings_network
+    mode: restart
+    then:
+      - if:
+          condition:
+            and:
+              - lvgl.page.is_showing:
+                  id: page_settings
+              - lambda: return id(settings_section_value) == 4;
+          then:
+            - lambda: |-
+                const bool connected = wifi::global_wifi_component->is_connected();
+                usp_lcd_navigation::label_text(id(settings_network_state),
+                    usp_settings_sections::network(id(ui_language), connected));
+                char text[network::IP_ADDRESS_BUFFER_SIZE + 4] = "IP: --";
+                if (connected) {
+                  const auto addresses = network::get_ip_addresses();
+                  if (addresses[0].is_set()) {
+                    char ip[network::IP_ADDRESS_BUFFER_SIZE];
+                    addresses[0].str_to(ip);
+                    snprintf(text, sizeof(text), "IP: %s", ip);
+                  }
+                }
+                usp_lcd_navigation::label_text(id(settings_network_ip), text);
+
+"""
+
+
+def restore_public_network_widths(text: str) -> str:
+    """Keep full-width Wi-Fi labels without a QR column in public firmware."""
+    for widget, width, y in (
+            ("settings_network_state", 370, 88),
+            ("settings_network_ip", 370, 158),
+            ("settings_network_note", 360, 258)):
+        old = (f"id: {widget}\n"
+               f"                    x: 20\n"
+               f"                    y: {y}\n"
+               f"                    width: {width}\n")
+        text = replace_once(text, old, old.replace(
+            f"width: {width}", "width: 674"), "public network width")
+    return text
+
+
+def remove_qr_ui_objects(text: str) -> str:
+    """Remove both small and full-screen QR elements from provisioning UI."""
+    sections = (
+        ("                - label:\n                    id: settings_web_qr_title\n",
+         "          - obj:\n              id: settings_system_panel\n"),
+        ("          # A large readable QR without changing the selected settings tab.\n",
+         "      - id: page_diagnostics\n"),
+    )
+    for index, (begin, end) in enumerate(sections):
+        if text.count(begin) != 1 or text.count(end) != 1:
+            raise RuntimeError("public QR UI section is not unique")
+        left, right = text.index(begin), text.index(end)
+        if left >= right:
+            raise RuntimeError("public QR UI section order is invalid")
+        # Keep the pre-existing blank line before the System panel.
+        text = text[:left] + ("\n" if index == 0 else "") + text[right:]
+    return text
+
+
+def restore_public_network_refresh(text: str) -> str:
+    """Only the authenticated firmware can advertise a Web UI URL."""
+    begin = "  - id: refresh_settings_network\n"
+    end = "  - id: localize_page_settings\n"
+    if text.count(begin) != 1 or text.count(end) != 1:
+        raise RuntimeError("public network refresh section not unique")
+    left, right = text.index(begin), text.index(end)
+    if "usp_webui_qr::local_url(true, ip)" not in text[left:right]:
+        raise RuntimeError("QR-specific network refresh not found")
+    return text[:left] + PUBLIC_NETWORK_REFRESH + text[right:]
+
+
+def strip_webui_qr(text: str) -> str:
+    """Remove QR only from the public USB-only firmware."""
+    text = replace_once(text, "    - include/usp_webui_qr_url.h\n",
+                        "", "public QR header")
+    text = replace_once(
+        text, "          - lambda: |-\n"
+        "              lv_obj_add_flag(id(settings_web_qr_overlay), LV_OBJ_FLAG_HIDDEN);\n",
+        "", "public QR page load")
+    text = replace_once(
+        text, "          id(settings_section_value) = usp_settings_sections::sanitize(section);\n"
+        "          lv_obj_add_flag(id(settings_web_qr_overlay), LV_OBJ_FLAG_HIDDEN);\n",
+        "          id(settings_section_value) = usp_settings_sections::sanitize(section);\n",
+        "public QR section transition")
+    text = restore_public_network_widths(text)
+    text = remove_qr_ui_objects(text)
+    text = restore_public_network_refresh(text)
+    if "usp_webui_qr" in text or "settings_web_qr" in text:
+        raise RuntimeError("QR references leaked into USB-only profile")
+    return text
+
+
 def generate(source: Path) -> str:
     """Keep the display and provisioning while closing firmware/API mutation."""
     text = replace_once(
@@ -233,6 +329,7 @@ def generate(source: Path) -> str:
     )
     text = strip_marked_blocks(text, "WEB_RUNTIME")
     text = strip_marked_blocks(text, "PRIVATE_UPDATE")
+    text = strip_webui_qr(text)
     text = text.replace("  initial_level: INFO\n", "", 1)
     verify_public_profile(text)
     return text

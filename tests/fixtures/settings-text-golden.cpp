@@ -3,9 +3,9 @@
 #include <iostream>
 #include "usp_settings_text.h"
 static const char *golden[3][15] = {
-  {"НАЛАШТУВАННЯ", "ЕКРАН", "Яскравість", "Політика батареї", "Домашній регіон", "Мова", "Українська", "Кольори карти", "СИСТЕМА", "Прошивка", "Політика оновлень", "ВРУЧНУ", "ДІАГНОСТИКА", "ВИМК. ЕКРАН", "ПЕРЕЗАПУСК"},
-  {"НАСТРОЙКИ", "ЭКРАН", "Яркость", "Политика батареи", "Домашний регион", "Язык", "Русский", "Цвета карты", "СИСТЕМА", "Прошивка", "Политика обновлений", "ВРУЧНУЮ", "ДИАГНОСТИКА", "ВЫКЛ. ЭКРАН", "ПЕРЕЗАПУСК"},
-  {"SETTINGS", "DISPLAY", "Brightness", "Battery policy", "Home region", "Language", "English", "Map colors", "SYSTEM", "Firmware", "Update policy", "MANUAL", "DIAGNOSTICS", "SCREEN OFF", "RESTART"}
+  {"Налаштування", "Екран", "Яскравість", "Політика батареї", "Домашній регіон", "Мова", "Українська", "Кольори карти", "Система", "Прошивка", "Політика оновлень", "Вручну", "Діагностика", "Вимк. екран", "Перезапуск"},
+  {"Настройки", "Экран", "Яркость", "Политика батареи", "Домашний регион", "Язык", "Русский", "Цвета карты", "Система", "Прошивка", "Политика обновлений", "Вручную", "Диагностика", "Выкл. экран", "Перезапуск"},
+  {"Settings", "Display", "Brightness", "Battery policy", "Home region", "Language", "English", "Map colors", "System", "Firmware", "Update policy", "Manual", "Diagnostics", "Screen off", "Restart"}
 };
 int main() {
   const usp_settings_text::Label keys[] = {usp_settings_text::Label::PAGE_TITLE, usp_settings_text::Label::DISPLAY_SECTION, usp_settings_text::Label::BRIGHTNESS, usp_settings_text::Label::BATTERY_POLICY, usp_settings_text::Label::HOME_REGION, usp_settings_text::Label::LANGUAGE, usp_settings_text::Label::LANGUAGE_NAME, usp_settings_text::Label::MAP_COLORS, usp_settings_text::Label::SYSTEM_SECTION, usp_settings_text::Label::FIRMWARE, usp_settings_text::Label::UPDATE_POLICY, usp_settings_text::Label::MANUAL_UPDATE, usp_settings_text::Label::DIAGNOSTICS, usp_settings_text::Label::DISPLAY_OFF, usp_settings_text::Label::RESTART};

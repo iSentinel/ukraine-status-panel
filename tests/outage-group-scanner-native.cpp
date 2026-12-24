@@ -46,5 +46,21 @@ int main() {
       planned, 3, planned_path, std::size(planned_path));
   assert(planned_selected.find("ScheduleApplies") != std::string::npos);
   assert(planned_selected.find("wrong") == std::string::npos);
-  std::puts("OUTAGE_GROUP_SCANNER=PASS exact planned/probable paths");
+
+  const std::string mirror = R"({
+    "fact":{"data":{"1793570400":{
+      "GPV9.1":{"1":"yes"},
+      "GPV10.1":{"1":"no","2":"yes","7":"second","8":"no"}
+    }}},
+    "preset":{"GPV10.1":{"1":"wrong"}}
+  })";
+  const char *mirror_path[]{"fact", "data", "1793570400", "GPV10.1"};
+  for (size_t chunk : {1U, 5U, 31U, 257U}) {
+    const std::string selected = extract(
+        mirror, chunk, mirror_path, std::size(mirror_path));
+    assert(selected.find("\"7\":\"second\"") != std::string::npos);
+    assert(selected.find("wrong") == std::string::npos);
+    assert(selected.find("GPV9.1") == std::string::npos);
+  }
+  std::puts("OUTAGE_GROUP_SCANNER=PASS exact planned/probable/mirror paths");
 }

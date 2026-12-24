@@ -121,15 +121,18 @@ struct PrivateHeader {
   }
 };
 
-/** A command is attempted at most once; 204 is confirmed only after a complete reply. */
+/** A command is attempted once; a parsed empty 204 is provider confirmation. */
 Response dispatch(esp_http_client_handle_t client, Collector &collector) {
   collector.response.attempted=true;
   const auto error=esp_http_client_perform(client);
   collector.response.status=esp_http_client_get_status_code(client);
-  collector.response.complete=error==ESP_OK && !collector.rejected &&
-      uint32_t(millis()-collector.started)<DEADLINE_MS &&
-      esp_http_client_is_complete_data_received(client) &&
-      (collector.response.status!=204 || collector.bytes==0);
+  const bool empty_204=collector.response.status==204 && collector.bytes==0;
+  const bool body_complete=esp_http_client_is_complete_data_received(client);
+  // ESP-IDF may report EOF/close after it has already parsed Spotify's 204.
+  // Never turn that acknowledgement into UNCERTAIN or replay the command.
+  const bool transport_complete=empty_204 || (error==ESP_OK && body_complete);
+  collector.response.complete=!collector.rejected && transport_complete &&
+      uint32_t(millis()-collector.started)<DEADLINE_MS;
   return collector.response;
 }
 }  // namespace

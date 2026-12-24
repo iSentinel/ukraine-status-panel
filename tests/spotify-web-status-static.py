@@ -39,7 +39,7 @@ def main():
     )
     loader = s[
         s.index("async __uspLoadSpotifyStatus") : s.index(
-            "spotifyPanel(t)", s.index("async __uspLoadSpotifyStatus")
+            "__uspSpotifyStateText", s.index("async __uspLoadSpotifyStatus")
         )
     ]
     assert (

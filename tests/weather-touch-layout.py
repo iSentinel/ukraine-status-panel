@@ -23,14 +23,14 @@ IDS = {
 }
 
 
-def load_config():
+def load_config(source=ROOT / "firmware/ukraine-status-panel.yaml"):
     """Reuse the reference loader that never resolves private YAML tags."""
     spec = importlib.util.spec_from_file_location(
         "lcd_reference", ROOT / "tests/lcd-navigation-static.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.load_config()["lvgl"][0]
+    return module.load_config(source)["lvgl"][0]
 
 
 def walk(parent, page, origin=(0, 0)):
@@ -52,11 +52,11 @@ def walk(parent, page, origin=(0, 0)):
         yield from walk(widget, page, (x, y))
 
 
-def items():
+def items(source=ROOT / "firmware/ukraine-status-panel.yaml"):
     """Find controls and labels without treating boot-hidden cards as unused."""
     return {
         row["widget"]["id"]: row
-        for page in load_config()["pages"]
+        for page in load_config(source)["pages"]
         for row in walk(page, page["id"])
         if "id" in row["widget"]
     }
@@ -145,9 +145,9 @@ def check_separation(all_items):
     assert 94 + card["height"] <= 342 - 8, "Full current card approaches day cards"
 
 
-def evidence():
+def evidence(source=ROOT / "firmware/ukraine-status-panel.yaml"):
     """Produce bounded native-test inputs only after geometry has passed."""
-    all_items = items()
+    all_items = items(source)
     rows = check_controls(all_items)
     check_separation(all_items)
     return dict(
@@ -162,9 +162,11 @@ def evidence():
 def main():
     """Optionally save evidence; never overwrite an earlier result."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-yaml", type=Path,
+                        default=ROOT / "firmware/ukraine-status-panel.yaml")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    result = evidence()
+    result = evidence(args.source_yaml)
     if args.output:
         with args.output.open("x") as stream:
             stream.write(json.dumps(result, indent=2) + "\n")

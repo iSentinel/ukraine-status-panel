@@ -7,8 +7,16 @@
 #include "esphome/core/component.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace esphome::usp_optional_sht4x {
+
+/** The values and monotonic timestamp from one successful sensor transaction. */
+struct Reading {
+  float temperature;
+  float humidity;
+  uint64_t measured_ms;
+};
 
 class OptionalSHT4XComponent final : public PollingComponent,
                                      public sensirion_common::SensirionI2CDevice {
@@ -22,6 +30,7 @@ class OptionalSHT4XComponent final : public PollingComponent,
 
   bool detected() const { return this->detected_; }
   bool last_read_ok() const { return this->last_read_ok_; }
+  const std::optional<Reading> &last_good_reading() const { return this->last_good_reading_; }
   uint32_t serial_number() const { return this->serial_number_; }
 
  protected:
@@ -36,6 +45,7 @@ class OptionalSHT4XComponent final : public PollingComponent,
   bool detected_{false};
   bool ever_detected_{false};
   bool last_read_ok_{false};
+  std::optional<Reading> last_good_reading_;
   uint8_t io_failures_{0};
   uint32_t serial_number_{0};
   ReprobePolicy reprobe_policy_{};

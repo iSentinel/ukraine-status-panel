@@ -54,12 +54,14 @@ def widget_width(source, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--main-cpp", type=Path, required=True)
+    parser.add_argument("--source-yaml", type=Path,
+                        default=ROOT / "firmware/ukraine-status-panel.yaml")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     assert not args.output.exists(), "evidence already exists"
     raw = args.main_cpp.read_bytes()
     main_cpp = raw.decode()
-    source = (ROOT / "firmware/ukraine-status-panel.yaml").read_text()
+    source = args.source_yaml.read_text()
     values = glyphs(main_cpp)
     assert "usp_sound_controls_text::label" in source
     binding = (

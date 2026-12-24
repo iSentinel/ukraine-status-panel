@@ -29,6 +29,9 @@ static constexpr char PLANNED_URL[] =
 static constexpr char PROBABLE_URL[] =
     "https://app.yasno.ua/api/blackout-service/public/shutdowns/"
     "probable-outages?regionId=25&dsoId=902";
+static constexpr char MIRROR_URL[] =
+    "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/"
+    "main/data/kyiv.json";
 
 namespace {
 
@@ -410,6 +413,25 @@ std::string OutageClient::tomorrow_date() const {
   return this->snapshot_.tomorrow.date;
 }
 
+OutageClient::TodaySlotFrame OutageClient::today_slot_frame() const {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  TodaySlotFrame frame;
+  if (!this->day_current_(this->snapshot_.today, false)) return frame;
+  frame.valid = true;
+  const auto status = this->snapshot_.today.status;
+  frame.confirmed = this->snapshot_.fetch_ok &&
+      millis() - this->snapshot_.received_ms <= this->stale_after_ms_ &&
+      (status == DayStatus::SCHEDULE_APPLIES || status == DayStatus::NO_OUTAGES);
+  frame.sequence = this->snapshot_.sequence;
+  frame.count = std::min(this->snapshot_.today.count, MAX_DAY_SLOTS);
+  for (size_t index = 0; index < frame.count; ++index) {
+    const auto &slot = this->snapshot_.today.slots[index];
+    frame.slots[index] = {slot.start_min, slot.end_min,
+                          static_cast<uint8_t>(slot.type)};
+  }
+  return frame;
+}
+
 size_t OutageClient::today_slot_count() const {
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   if (!this->day_current_(this->snapshot_.today, false)) return 0;
@@ -555,6 +577,23 @@ void OutageClient::process_refresh_request(bool scheduled) {
     this->update_pending_.store(true, std::memory_order_release);
     return;
   }
+  const bool empty_uncertain = next.today.count == 0 &&
+      (next.today.status == DayStatus::EMERGENCY ||
+       next.today.status == DayStatus::WAITING);
+  if (empty_uncertain) {
+    object.clear();
+    DaySchedule mirror_day;
+    const bool mirror_ok = this->fetch_mirror_day_json_(
+        client, group, subgroup, &object) &&
+        this->parse_mirror_day_(object, &mirror_day) &&
+        mirror_day.count > 0;
+    if (mirror_ok) {
+      mirror_day.status = next.today.status;
+      next.today = std::move(mirror_day);
+      ESP_LOGI(TAG, "Outage empty YASNO day filled from DTEK mirror group=%u.%u",
+               static_cast<unsigned>(group), static_cast<unsigned>(subgroup));
+    }
+  }
   object.clear();
   const bool probable_fetch = this->fetch_group_json_(
       client, probable_url, OutageWireSchema::PROBABLE, group, subgroup,
@@ -595,38 +634,51 @@ bool OutageClient::fetch_group_json_(
     esp_http_client_handle_t client, const std::string &url,
     OutageWireSchema schema, uint8_t group, uint8_t subgroup,
     std::string *object) {
-  if (!network::is_connected()) {
-    ESP_LOGW(TAG, "Outage request skipped: network is offline");
-    return false;
-  }
-  usp_network::HttpsTransaction network_tx(
-      "outage", usp_network::HttpsPriority::NORMAL, 2500);
-  if (!network_tx.acquired()) {
-    ESP_LOGW(TAG, "Outage request skipped: HTTPS gate busy");
-    return false;
-  }
   char key[12];
   std::snprintf(key, sizeof(key), "%u.%u", static_cast<unsigned>(group),
                 static_cast<unsigned>(subgroup));
   std::array<const char *, 5> path{};
   const size_t path_len = group_object_path(schema, key, &path);
-  if (path_len == 0) return false;
-  if (client == nullptr || object == nullptr) return false;
-  GroupObjectCollector collector{path.data(), path_len};
+  return path_len > 0 && this->fetch_json_path_(
+      client, url, path.data(), path_len, object);
+}
+
+bool OutageClient::fetch_mirror_day_json_(
+    esp_http_client_handle_t client, uint8_t group, uint8_t subgroup,
+    std::string *object) {
+  if (this->time_source_ == nullptr) return false;
+  const auto now = this->time_source_->now();
+  if (!now.is_valid()) return false;
+  const int64_t midnight = static_cast<int64_t>(now.timestamp) -
+      static_cast<int64_t>(now.hour * 3600 + now.minute * 60 + now.second);
+  if (midnight <= 0 || midnight > UINT32_MAX) return false;
+  char day_key[16];
+  char group_key[16];
+  std::snprintf(day_key, sizeof(day_key), "%lu",
+                static_cast<unsigned long>(midnight));
+  std::snprintf(group_key, sizeof(group_key), "GPV%u.%u",
+                static_cast<unsigned>(group), static_cast<unsigned>(subgroup));
+  const char *path[] = {"fact", "data", day_key, group_key};
+  return this->fetch_json_path_(client, MIRROR_URL, path, std::size(path), object);
+}
+
+bool OutageClient::fetch_json_path_(
+    esp_http_client_handle_t client, const std::string &url,
+    const char *const *path, size_t path_len, std::string *object) {
+  if (!network::is_connected() || client == nullptr || object == nullptr ||
+      path == nullptr || path_len == 0) return false;
+  usp_network::HttpsTransaction network_tx(
+      "outage", usp_network::HttpsPriority::NORMAL, 2500);
+  if (!network_tx.acquired()) return false;
+  GroupObjectCollector collector{path, path_len};
   GroupHttpContext context{&collector, {}};
   if (esp_http_client_set_url(client, url.c_str()) != ESP_OK ||
-      esp_http_client_set_user_data(client, &context) != ESP_OK) {
-    return false;
-  }
+      esp_http_client_set_user_data(client, &context) != ESP_OK) return false;
   const esp_err_t error = esp_http_client_perform(client);
   const int status = esp_http_client_get_status_code(client);
   esp_http_client_set_user_data(client, nullptr);
-  if (status == 429) {
-    const uint32_t delay = this->retry_after_gate_.apply(
-        status, context.retry_after, this->retry_delay_ms_, millis());
-    ESP_LOGW(TAG, "Outage rate limited retry_after_ms=%lu",
-             static_cast<unsigned long>(delay));
-  }
+  if (status == 429) this->retry_after_gate_.apply(
+      status, context.retry_after, this->retry_delay_ms_, millis());
   if (error != ESP_OK || status != 200 || !collector.found() ||
       collector.overflow()) {
     ESP_LOGW(TAG, "Outage HTTP failed err=%s status=%d found=%s overflow=%s",
@@ -660,7 +712,72 @@ bool OutageClient::parse_probable_(
   if (document.isNull()) return false;
   JsonObjectConst slots = document["slots"].as<JsonObjectConst>();
   if (slots.isNull()) return false;
-  this->parse_week_(slots, snapshot);
+  return this->parse_week_(slots, snapshot);
+}
+
+bool OutageClient::append_day_slot_(
+    DaySchedule *schedule, uint16_t start, uint16_t end, SlotType type) const {
+  if (schedule == nullptr || start >= end || end > 1440 ||
+      (type != SlotType::DEFINITE && type != SlotType::POSSIBLE)) return false;
+  if (schedule->count > 0) {
+    auto &last = schedule->slots[schedule->count - 1];
+    // Do not mix or double-count mirror intervals that overlap or go back.
+    if (start < last.end_min) return false;
+    if (last.type == type && last.end_min == start) {
+      last.end_min = end;
+      return true;
+    }
+  }
+  if (schedule->count >= MAX_DAY_SLOTS) return false;
+  auto &slot = schedule->slots[schedule->count++];
+  slot.start_min = start;
+  slot.end_min = end;
+  slot.type = type;
+  return true;
+}
+
+bool OutageClient::append_mirror_status_(
+    DaySchedule *schedule, uint8_t hour, const std::string &status) const {
+  if (hour < 1 || hour > 24) return false;
+  if (status == "yes") return true;
+  const uint16_t base = static_cast<uint16_t>((hour - 1U) * 60U);
+  SlotType type = SlotType::DEFINITE;
+  uint16_t start = base;
+  uint16_t end = static_cast<uint16_t>(base + 60U);
+  if (status == "first") end = static_cast<uint16_t>(base + 30U);
+  else if (status == "second") start = static_cast<uint16_t>(base + 30U);
+  else if (status == "maybe") type = SlotType::POSSIBLE;
+  else if (status == "mfirst") {
+    type = SlotType::POSSIBLE; end = static_cast<uint16_t>(base + 30U);
+  } else if (status == "msecond") {
+    type = SlotType::POSSIBLE; start = static_cast<uint16_t>(base + 30U);
+  } else if (status != "no") return false;
+  return this->append_day_slot_(schedule, start, end, type);
+}
+
+bool OutageClient::parse_mirror_day_(
+    const std::string &object, DaySchedule *schedule) const {
+  if (schedule == nullptr || this->time_source_ == nullptr) return false;
+  const auto now = this->time_source_->now();
+  if (!now.is_valid()) return false;
+  auto document = json::parse_json(object);
+  JsonObjectConst root = document.as<JsonObjectConst>();
+  if (document.isNull() || root.isNull()) return false;
+  char date[11];
+  std::snprintf(date, sizeof(date), "%04u-%02u-%02u",
+                static_cast<unsigned>(now.year), static_cast<unsigned>(now.month),
+                static_cast<unsigned>(now.day_of_month));
+  *schedule = DaySchedule{};
+  schedule->date = date;
+  schedule->status = DayStatus::SCHEDULE_APPLIES;
+  for (uint8_t hour = 1; hour <= 24; ++hour) {
+    char key[4];
+    std::snprintf(key, sizeof(key), "%u", static_cast<unsigned>(hour));
+    if (!root.containsKey(key) ||
+        !this->append_mirror_status_(schedule, hour, safe_text(root[key]))) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -683,6 +800,10 @@ bool OutageClient::parse_day_(
     const SlotType type = parse_slot_type_(safe_text(item["type"]));
     if (start < 0 || end <= start || end > 1440 ||
         type == SlotType::UNKNOWN) return false;
+    // Fail closed on unordered, overlapping or duplicated provider intervals.
+    // Adjacent intervals are valid; their boundary is not double counted.
+    if (schedule->count > 0 &&
+        start < schedule->slots[schedule->count - 1].end_min) return false;
     auto &slot = schedule->slots[schedule->count++];
     slot.start_min = static_cast<uint16_t>(start);
     slot.end_min = static_cast<uint16_t>(end);
@@ -691,32 +812,42 @@ bool OutageClient::parse_day_(
   return true;
 }
 
-void OutageClient::parse_week_(
+bool OutageClient::parse_week_(
     JsonObjectConst slots, OutageSnapshot *snapshot) const {
-  snapshot->week_outage_minutes.fill(0);
+  if (slots.isNull() || snapshot == nullptr) return false;
+  std::array<uint16_t, WEEK_DAYS> validated{};
   for (size_t day = 0; day < WEEK_DAYS; ++day) {
     char key[4];
     std::snprintf(key, sizeof(key), "%u", static_cast<unsigned>(day));
-    JsonArrayConst entries = slots[key].as<JsonArrayConst>();
+    JsonVariantConst value = slots[key];
+    if (value.isNull()) continue;  // Provider may omit days without a plan.
+    JsonArrayConst entries = value.as<JsonArrayConst>();
+    if (entries.isNull() || entries.size() > MAX_DAY_SLOTS) return false;
+    uint16_t previous_end = 0;
     uint16_t minutes = 0;
     for (JsonObjectConst item : entries) {
-      if (parse_slot_type_(safe_text(item["type"])) != SlotType::DEFINITE) {
-        continue;
-      }
-      const int start = item["start"] | -1;
-      const int end = item["end"] | -1;
-      if (start >= 0 && end > start && end <= 1440) {
+      if (item.isNull() || !item["start"].is<int>() ||
+          !item["end"].is<int>()) return false;
+      const int start = item["start"].as<int>();
+      const int end = item["end"].as<int>();
+      const SlotType type = parse_slot_type_(safe_text(item["type"]));
+      if (type == SlotType::UNKNOWN || start < previous_end ||
+          start >= end || end > 1440) return false;
+      previous_end = static_cast<uint16_t>(end);
+      if (type == SlotType::DEFINITE)
         minutes += static_cast<uint16_t>(end - start);
-      }
     }
-    snapshot->week_outage_minutes[day] = minutes;
+    validated[day] = minutes;
   }
+  snapshot->week_outage_minutes = validated;
+  return true;
 }
 
 OutageClient::SlotType OutageClient::parse_slot_type_(
     const std::string &value) {
   if (value == "NotPlanned") return SlotType::NOT_PLANNED;
   if (value == "Definite") return SlotType::DEFINITE;
+  if (value == "Possible") return SlotType::POSSIBLE;
   return SlotType::UNKNOWN;
 }
 

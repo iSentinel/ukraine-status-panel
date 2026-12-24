@@ -7,23 +7,18 @@ import json
 from pathlib import Path
 
 
-def version_from_yaml(path: Path) -> str:
-    """Read the firmware_version substitution without evaluating ESPHome YAML."""
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if stripped.startswith("firmware_version:"):
-            return stripped.split(":", 1)[1].strip().strip('"')
-    raise RuntimeError("firmware_version substitution not found")
+from public_release_contract import public_yaml_version
 
 
 def main() -> None:
+    """Generate the public Web Tools manifest for the selected YAML."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("yaml", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     manifest = {
         "name": "Ukraine Status Panel",
-        "version": version_from_yaml(args.yaml),
+        "version": public_yaml_version(args.yaml),
         "new_install_prompt_erase": True,
         "new_install_improv_wait_time": 30,
         "builds": [
@@ -39,4 +34,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError):
+        raise SystemExit("Invalid or unreadable public manifest input") from None

@@ -1,0 +1,30 @@
+# One row of a Spotify list window: the queue, the library or the devices.
+# Every row looks the same; only its number and position change.
+#
+# Variables:
+#   list   - start of the widget id; row 3 of "spotify_queue" is
+#            "spotify_queue_row_3"
+#   action - script that runs when the row is tapped; it gets the row number
+#   index  - row number, counted from 0
+#   x, top, width - left edge, top of the first row and row width in pixels
+#
+# Rows are 48 px high with a 4 px gap, so row N starts at top + N * 52.
+defaults:
+  x: 8
+  top: 0
+  width: 840
+button:
+  id: ${list}_row_${index}
+  x: ${x}
+  y: ${top + index * 52}
+  width: ${width}
+  height: 48
+  radius: 10
+  bg_color: 0x16263A
+  text: "—"
+  text_font: usp_i18n_18
+  hidden: true
+  on_click:
+    - script.execute:
+        id: ${action}
+        index: ${index}

@@ -9,9 +9,9 @@ enum class Label : unsigned {
 };
 
 inline constexpr const char *LABELS[3][3] = {
-  {"ПОГОДИННО", "ПО ЧАСАМ", "HOURLY"},
-  {"7 ДНІВ", "7 ДНЕЙ", "7 DAYS"},
-  {"ДЕТАЛІ", "ДЕТАЛИ", "DETAILS"},
+  {"Погодинно", "По часам", "Hourly"},
+  {"7 днів", "7 дней", "7 days"},
+  {"Деталі", "Детали", "Details"},
 };
 
 // Preserve current refresh_weather_fullscreen_ui fallback: invalid language -> UA.

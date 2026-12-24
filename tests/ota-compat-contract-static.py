@@ -20,7 +20,7 @@ GENERATOR = ROOT / "scripts/generate-private-ota-manifest.py"
 SIGNER = ROOT / "scripts/sign-private-ota-manifest.py"
 VALIDATOR = ROOT / "scripts/validate-private-ota-manifest.py"
 BUNDLER = ROOT / "scripts/make-private-ota-bundle.sh"
-PROD = ROOT / "firmware/ukraine-status-panel.yaml"
+PROD = ROOT / "firmware/ukraine-status-panel-production.yaml"
 PUBLIC = ROOT / "firmware/ukraine-status-panel-public-first-flash.yaml"
 TRUST = ROOT / "security/ota-release-trust.json"
 

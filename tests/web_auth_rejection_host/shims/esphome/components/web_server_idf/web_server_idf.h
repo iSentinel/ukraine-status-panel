@@ -67,6 +67,7 @@ class AsyncWebServer {
   void begin() {}
   void end() {}
   void addHandler(AsyncWebHandler *handler) { last_handler = handler; handlers_.push_back(handler); }
+  void addHandlerFirst(AsyncWebHandler *handler) { handlers_.insert(handlers_.begin(), handler); }
 };
 class DefaultHeaders {
  public:
