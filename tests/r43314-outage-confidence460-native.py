@@ -78,8 +78,11 @@ def check_routes(source):
     power = text[start:end]
     assert home.count("id(outage_client).power_view_frame()") == 1
     assert power.count("id(outage_client).power_view_frame()") == 1
-    assert "usp_outage_next460::home(view.timeline, minute, lang)" in home
-    assert "usp_outage_next460::power(view, minute, lang)" in power
+    # Since .483 the texts also look at tomorrow; they start from these ones.
+    assert any(f"{name}::home(view{end}, minute, lang)" in home for name, end in
+               (("usp_outage_next460", ".timeline"), ("usp_outage_ahead", "")))
+    assert any(f"{name}::power(view, minute, lang)" in power for name in
+               ("usp_outage_next460", "usp_outage_ahead"))
     assert "view.timeline.confirmed" in home and "view.timeline.confirmed" in power
     assert "power_now(minute)" in power
 
