@@ -13,7 +13,7 @@ enum class Reason : uint8_t {
 
 constexpr uint64_t never = UINT64_MAX;
 
-/** Only a complete three-phase reading starts a new observation time. */
+/** Only a reading with at least one usable phase starts a new observation time. */
 inline uint64_t last_success(bool complete, uint64_t previous, uint64_t now) {
   return complete ? now : previous;
 }

@@ -8,7 +8,8 @@
 
 namespace esphome::usp_neptun {
 
-static constexpr size_t THREAT_POINT_CAPACITY = 12;
+// Stored threats. The map draws fewer and reports how many are not shown.
+static constexpr size_t THREAT_POINT_CAPACITY = 32;
 static constexpr uint32_t THREAT_POINT_TTL_SECONDS = 20U * 60U;
 
 enum class ThreatPointKind : uint8_t {

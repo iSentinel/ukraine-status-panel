@@ -201,6 +201,7 @@ for(const [k,u,r] of [
   ["Shelly Port","Порт Shelly","Порт Shelly"],
   ["Shelly Password","Пароль Shelly","Пароль Shelly"],
   ["Shelly Mains Channel","Канал мережі Shelly","Канал сети Shelly"],
+  ["Shelly Phases","Кількість фаз Shelly","Число фаз Shelly"],
   ["Shelly Status","Статус Shelly","Статус Shelly"],
   ["Shelly Endpoint","Endpoint Shelly","Endpoint Shelly"],
   ["Shelly HTTP Status","HTTP статус Shelly","HTTP статус Shelly"],

@@ -109,7 +109,7 @@ void NeptunClient::setup() {
   // ESP-IDF 5.5.5 allows task stacks in PSRAM on ESP32-S3; the TCB remains
   // internal. This preserves internal heap for RSA certificate verification.
   const BaseType_t result = xTaskCreatePinnedToCoreWithCaps(
-      worker_entry, "usp_neptun", 8192, this, 1, &this->worker_task_, 0,
+      worker_entry, "usp_neptun", 10240, this, 1, &this->worker_task_, 0,
       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (result != pdPASS) {
     this->worker_task_ = nullptr;
@@ -262,13 +262,11 @@ bool NeptunClient::fetch_snapshot_(Snapshot *snapshot) {
     ESP_LOGW(TAG, "NEPTUN request skipped: network is offline");
     return false;
   }
-  const bool threats_ok = this->fetch_threats_(snapshot);
-  if (!this->retry_after_gate_.ready(millis())) {
-    snapshot->fetch_ok = false;
-    snapshot->alerts_fetch_ok = false;
-    return false;
-  }
+  // Alerts go first: a "too many requests" answer about target details must
+  // not cost the official regional alerts.
   const bool alerts_ok = this->fetch_alerts_(snapshot);
+  const bool threats_ok = this->retry_after_gate_.ready(millis()) &&
+      this->fetch_threats_(snapshot);
   snapshot->fetch_ok = threats_ok;
   snapshot->alerts_fetch_ok = alerts_ok;
   // A failure in target details must not prevent fresh regional alert data.

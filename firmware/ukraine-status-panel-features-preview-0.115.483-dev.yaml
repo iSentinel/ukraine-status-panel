@@ -75,6 +75,7 @@ esphome:
     - include/usp_weather_page_text.h
     - include/usp_map_page_text.h
     - include/usp_power_page_text.h
+    - include/usp_outage_area_text.h
     - include/usp_home_page_text.h
     - include/usp_live_badge_text.h
     - include/usp_sound_controls_text.h
@@ -111,6 +112,7 @@ esphome:
     - include/usp_mains_header.h
     - include/usp_pro3em_health_448.h
     - include/usp_pro3em_phase_quality_451.h
+    - include/usp_shelly_phase_text.h
     - include/usp_battery_model.h
     - include/usp_ui_format.h
     - include/usp_weather_codes.h
@@ -161,6 +163,7 @@ esphome:
     - include/usp_settings_change_feedback.h
     - include/usp_fullscreen_region_watch_452.h
     - include/usp_stable_threat_markers.h
+    - include/usp_threat_map_order.h
     - include/usp_map_render_primitives.h
     - include/usp_map_present_gate.h
     - include/usp_fullscreen_map_runs.h
@@ -265,6 +268,16 @@ esphome:
             id(starlink_client).set_port(
                 static_cast<uint16_t>(id(web_starlink_port).state));
             id(starlink_client).set_enabled(id(web_starlink_enabled).state);
+            // Older firmware saved settings of a retired Shelly under the same
+            // names, and .483 did not save them. Start once from the defaults
+            // already in use, then keep what the user enters.
+            if (id(shelly_settings_version) != 1) {
+              id(web_shelly_host).make_call().set_value("192.0.2.176").perform();
+              id(web_shelly_port).make_call().set_value(80).perform();
+              id(web_shelly_password).clear_value();
+              id(web_shelly_mains_channel).make_call().set_option("L1").perform();
+              id(shelly_settings_version) = 1;
+            }
             id(shelly_em_client).set_host(id(web_shelly_host).state);
             id(shelly_em_client).set_port(
                 static_cast<uint16_t>(id(web_shelly_port).state));
@@ -272,6 +285,7 @@ esphome:
                 id(web_shelly_password).secret_value());
             id(shelly_mains_channel) =
                 id(web_shelly_mains_channel).current_option() == "L3" ? 2 : (id(web_shelly_mains_channel).current_option() == "L2" ? 1 : 0);
+            id(shelly_single_phase) = id(web_shelly_phases).current_option() == "1";
             id(shelly_em_client).set_enabled(id(web_shelly_enabled).state);
         # ESPHome restores saved Wi-Fi credentials itself during WiFiComponent::start().
         # Do not restart the adapter from on_boot while its initial scan is active.
@@ -1498,7 +1512,7 @@ select:
       - "L2"
       - "L3"
     optimistic: true
-    restore_value: false
+    restore_value: true
     initial_option: "L1"
     web_server:
       sorting_group_id: web_group_shelly
@@ -1506,6 +1520,23 @@ select:
     set_action:
       - lambda: |-
           id(shelly_mains_channel) = x == "L3" ? 2 : (x == "L2" ? 1 : 0);
+      - script.execute: refresh_shelly_power_ui
+
+  - platform: template
+    id: web_shelly_phases
+    name: "Shelly Phases"
+    entity_category: config
+    options:
+      - "3"
+      - "1"
+    optimistic: true
+    restore_value: true
+    initial_option: "3"
+    web_server:
+      sorting_group_id: web_group_shelly
+      sorting_weight: 41
+    set_action:
+      - lambda: id(shelly_single_phase) = x == "1";
       - script.execute: refresh_shelly_power_ui
   # WEB_RUNTIME_END: shelly-channel-select
 
@@ -1627,7 +1658,7 @@ number:
     max_value: 65535
     step: 1
     optimistic: true
-    restore_value: false
+    restore_value: true
     initial_value: 80
     web_server:
       sorting_group_id: web_group_shelly
@@ -1768,7 +1799,7 @@ text:
     min_length: 1
     max_length: 64
     optimistic: true
-    restore_value: false
+    restore_value: true
     initial_value: "192.0.2.176"
     web_server:
       sorting_group_id: web_group_shelly
@@ -1783,7 +1814,7 @@ text:
     mode: password
     min_length: 0
     max_length: 64
-    restore_value: false
+    restore_value: true
     web_server:
       sorting_group_id: web_group_shelly
       sorting_weight: 35
@@ -2145,10 +2176,18 @@ globals:
     type: bool
     restore_value: no
     initial_value: "false"
+  - id: shelly_settings_version
+    type: uint8_t
+    restore_value: yes
+    initial_value: "0"
   - id: shelly_mains_channel
     type: uint8_t
     restore_value: no
     initial_value: "0"
+  - id: shelly_single_phase
+    type: bool
+    restore_value: no
+    initial_value: "false"
   - id: room_graph_points
     type: uint16_t
     restore_value: no
@@ -2375,6 +2414,10 @@ globals:
     restore_value: no
     initial_value: "false"
 
+  - id: fullscreen_threats_hidden
+    type: unsigned
+    restore_value: no
+    initial_value: "0"
   - id: ui_selected_region_id
     type: uint16_t
     restore_value: no
@@ -13808,15 +13851,16 @@ script:
               (id(alert_live_state) == 2 ? 2 : 0);
           const bool valid = state == 1 && id(selected_threat_valid) &&
               id(selected_threat_supported) && id(selected_threat_state) != 0;
-          const char *quality[3][3] = {
-              {"Немає даних", "Актуально", "Застарілі дані"},
-              {"Нет данных", "Актуально", "Устаревшие данные"},
-              {"No data", "Live", "Stale data"}};
+          const char *quality[3][4] = {
+              {"Немає даних", "Актуально", "Застарілі дані", "Неповні дані"},
+              {"Нет данных", "Актуально", "Устаревшие данные", "Неполные данные"},
+              {"No data", "Live", "Stale data", "Partial data"}};
+          const bool partial = state == 1 && usp_alert_source::policy().partial();
           const unsigned language = lang < 3 ? lang : 0;
           const char *caption = valid ? (id(selected_threat_state) == 1 ?
               usp_clock_ui_text::label(lang, usp_clock_ui_text::Label::CLEAR) :
               usp_clock_ui_text::label(lang, usp_clock_ui_text::Label::ALERT)) :
-              quality[language][state == 1 ? 0 : state];
+              quality[language][partial ? 3 : (state == 1 ? 0 : state)];
           const uint32_t color = valid ? (id(selected_threat_state) == 1 ?
               0x4ADE80 : 0xF87171) : 0xFACC15;
           usp_lcd_navigation::label_text(id(clock_map_title),
@@ -13825,9 +13869,9 @@ script:
           usp_lcd_navigation::label_text(id(clock_region_name), region);
           usp_lcd_navigation::label_text(id(clock_region_status), caption);
           usp_lcd_navigation::label_color(id(clock_region_status), usp_theme_paint::text_rgb(color));
-          usp_lcd_navigation::label_text(id(clock_map_quality), quality[language][state]);
+          usp_lcd_navigation::label_text(id(clock_map_quality), quality[language][partial ? 3 : state]);
           usp_lcd_navigation::label_color(id(clock_map_quality),
-              usp_theme_paint::text_rgb(state == 1 ? 0x91A8B2 : 0xFACC15));
+              usp_theme_paint::text_rgb(state == 1 && !partial ? 0x91A8B2 : 0xFACC15));
       - lambda: |-
           if (!id(lcd_navigation_ready) || id(lcd_navigation_page) != 9) return;
           bool changed = false;
@@ -14274,20 +14318,22 @@ script:
           const unsigned lang = usp_fullscreen_context_text::language_index(id(ui_language));
           unsigned state = id(alert_live_state) == 1 ? 1 : (id(alert_live_state) == 2 ? 2 : 0);
           const bool valid = state == 1 && id(selected_threat_valid) && id(selected_threat_supported);
+          const bool partial = state == 1 && usp_alert_source::policy().partial();
           // Rebuild these labels only when a displayed input changes.
-          const std::array<unsigned, 7> inputs{
+          const std::array<unsigned, 8> inputs{
+              static_cast<unsigned>(partial),
               lang, state, static_cast<unsigned>(valid), id(ui_selected_region_id),
               static_cast<unsigned>(id(selected_threat_state)), id(lcd_navigation_page),
               static_cast<unsigned>(id(room_history_period))};
-          static std::array<unsigned, 7> previous{};
+          static std::array<unsigned, 8> previous{};
           static bool initialized = false;
           if (initialized && previous == inputs) return;
           previous = inputs;
           initialized = true;
           const char *caption = valid && id(selected_threat_state) != 0 ?
-              (id(selected_threat_state) == 1 ? usp_fullscreen_context_text::clear_label(lang) : usp_fullscreen_context_text::alert_label(lang)) : usp_fullscreen_context_text::quality(lang, static_cast<usp_fullscreen_context_text::Quality>(state == 1 ? 0 : state));
+              (id(selected_threat_state) == 1 ? usp_fullscreen_context_text::clear_label(lang) : usp_fullscreen_context_text::alert_label(lang)) : usp_fullscreen_context_text::quality(lang, static_cast<usp_fullscreen_context_text::Quality>(partial ? 3 : (state == 1 ? 0 : state)));
           const std::string region = usp_map_touch::region_name(id(ui_selected_region_id), lang);
-          std::string line = region + " · " + caption + " · " + usp_fullscreen_context_text::quality(lang, static_cast<usp_fullscreen_context_text::Quality>(state));
+          std::string line = region + " · " + caption + " · " + usp_fullscreen_context_text::quality(lang, static_cast<usp_fullscreen_context_text::Quality>(partial ? 3 : state));
           if (id(lcd_navigation_page) == 2 || id(lcd_navigation_page) == 7)
             line += " · Open-Meteo · CC BY 4.0";
           if (id(lcd_navigation_page) == 10)
@@ -14297,7 +14343,7 @@ script:
             line += " · Spotify";
           usp_lcd_navigation::label_text(id(lcd_fullscreen_context), line.c_str());
           usp_lcd_navigation::label_text(id(lcd_map_region_context), (std::string(caption) + " · " + region).c_str());
-          const uint32_t color = state == 1 ? 0xF8FAFC : 0xFACC15;
+          const uint32_t color = state == 1 && !partial ? 0xF8FAFC : 0xFACC15;
           if (id(lcd_context_color) != color) {
             id(lcd_context_color) = color;
             lv_obj_set_style_text_color(id(lcd_fullscreen_context), usp_theme_paint::text(color), LV_PART_MAIN);
@@ -16573,6 +16619,9 @@ script:
                 text: !lambda |-
                   const uint8_t language = id(ui_language);
                   const uint8_t source = id(alert_map_source);
+                  if (source == 2U && usp_alert_source::policy().partial())
+                    return std::string("NEPTUN · ") + usp_live_badge_text::label(
+                        language, usp_live_badge_text::Label::PARTIAL);
                   if (source == 2U) {
                     if (language == 0U) return std::string("NEPTUN · основне");
                     if (language == 1U) return std::string("NEPTUN · основной");
@@ -16602,7 +16651,8 @@ script:
                   return std::string("Alerts: NO DATA");
             - lambda: |-
                 uint32_t color = 0x90A4B8;
-                if (id(alert_map_source) == 1U) color = 0xFACC15;
+                if (id(alert_map_source) == 1U ||
+                    usp_alert_source::policy().partial()) color = 0xFACC15;
                 else if (id(alert_map_source) != 0U && id(alert_live_state) == 1U)
                   color = 0x4ADE80;
                 else if (id(alert_live_state) == 2U) color = 0xF59E0B;
@@ -16625,6 +16675,7 @@ script:
               };
               mix(id(ui_language));
               mix(id(alert_live_state));
+              mix(usp_alert_source::policy().partial());
               const uint16_t region = id(ui_selected_region_id);
               mix(static_cast<uint8_t>(region & 0xFFU));
               mix(static_cast<uint8_t>((region >> 8U) & 0xFFU));
@@ -16697,6 +16748,8 @@ script:
       - lvgl.label.update:
           id: dashboard_live_badge
           text: !lambda |-
+            if (id(alert_live_state) == 1 && usp_alert_source::policy().partial())
+              return std::string(usp_live_badge_text::label(id(ui_language), usp_live_badge_text::Label::PARTIAL));
             if (id(alert_live_state) == 1) {
               if (id(ui_language) == 0) return std::string(usp_live_badge_text::label(id(ui_language), usp_live_badge_text::Label::LIVE));
               if (id(ui_language) == 1) return std::string(usp_live_badge_text::label(id(ui_language), usp_live_badge_text::Label::LIVE));
@@ -16730,7 +16783,7 @@ script:
           text_color: 0xF87171
       - if:
           condition:
-            lambda: return id(alert_live_state) == 1;
+            lambda: return id(alert_live_state) == 1 && !usp_alert_source::policy().partial();
           then:
             - lvgl.label.update:
                 id: dashboard_live_badge
@@ -16738,7 +16791,7 @@ script:
                 text_color: 0x4ADE80
       - if:
           condition:
-            lambda: return id(alert_live_state) == 2;
+            lambda: return id(alert_live_state) == 2 || usp_alert_source::policy().partial();
           then:
             - lvgl.label.update:
                 id: dashboard_live_badge
@@ -16752,10 +16805,13 @@ script:
               const uint8_t state = id(alert_render_states)[index];
               if (state != 0 && state != 1) ++count;
             }
-            return std::to_string(count);
+            // "+" means at least one more alert in an unrecognised region.
+            return std::to_string(count) +
+                (usp_alert_source::policy().partial() ? "+" : "");
       - if:
           condition:
             lambda: |-
+              if (usp_alert_source::policy().partial()) return false;
               for (size_t index = 0; index < 25; ++index) {
                 const uint8_t state = id(alert_render_states)[index];
                 if (state != 0 && state != 1) return false;
@@ -17124,6 +17180,9 @@ script:
               value = usp_neptun_status_text::label(id(ui_language), usp_neptun_status_text::Label::AIR_ALERT);
             } else if (level == 1U) {
               value = usp_neptun_status_text::label(id(ui_language), usp_neptun_status_text::Label::AIR_THREAT);
+            } else if (id(neptun_client).alert_unknown_region_count() != 0U) {
+              // The unrecognised alert may be about this region.
+              value = usp_neptun_status_text::label(id(ui_language), usp_neptun_status_text::Label::PARTIAL);
             } else {
               value = usp_neptun_status_text::label(id(ui_language), usp_neptun_status_text::Label::NO_ACTIVE);
             }
@@ -17282,14 +17341,23 @@ script:
           static usp_stable_threat_markers::Cache marker_cache;
           std::array<usp_stable_threat_markers::Marker, 12> current{};
           size_t used = 0;
+          unsigned hidden = 0;
           if (fresh) {
-            const size_t total = std::min<size_t>(
-                snapshot.threat_point_count, current.size());
-            for (size_t index = 0; index < total; ++index) {
-              const auto &point = snapshot.threat_points[index];
+            const auto order = usp_threat_map_order::watched_first(
+                snapshot.threat_points, snapshot.threat_point_count,
+                [&](const esphome::usp_neptun::ThreatPoint &point) {
+                  return locate(point) == selected;
+                });
+            hidden = snapshot.threat_point_dropped_capacity;
+            for (size_t position = 0; position < order.count; ++position) {
+              const auto &point = snapshot.threat_points[order.index[position]];
               int16_t x = 0, y = 0;
               if (!esphome::usp_neptun::threat_fullscreen_point(
                       point.latitude, point.longitude, &x, &y)) continue;
+              if (used == current.size()) {
+                ++hidden;
+                continue;
+              }
               auto &slot = current[used++];
               slot.id = point.id_hash;
               slot.x = static_cast<int16_t>(std::clamp<int>(x - 14, 0, 984 - 28));
@@ -17302,6 +17370,10 @@ script:
                   point.kind, id(ui_alert_palette));
               slot.border = locate(point) == selected ? usp_ui_design_tokens::WATCH_BORDER : slot.semantic;
             }
+          }
+          if (id(fullscreen_threats_hidden) != hidden) {
+            id(fullscreen_threats_hidden) = hidden;
+            id(refresh_neptun_ui).execute();
           }
           const auto changes = marker_cache.update(current.data(), used);
           for (size_t index = 0; index < changes.size(); ++index) {
@@ -17378,7 +17450,9 @@ script:
       - lvgl.label.update:
           id: fullscreen_neptun_source_label
           text: !lambda |-
-            return usp_ui_i18n::neptun_source(id(ui_language));
+            return usp_ui_i18n::neptun_source(id(ui_language)) +
+                usp_threat_map_order::hidden_note(
+                    id(fullscreen_threats_hidden), id(ui_language));
       - lambda: |-
           uint32_t color = 0xFACC15U;
           if (id(neptun_client).valid()
@@ -17418,7 +17492,8 @@ script:
                 id: fullscreen_map_title_label
                 text: !lambda |-
                   return usp_map_legend::title("Мапа", id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.label.update:
                 id: fullscreen_weather_title_label
                 text: "Погода / на весь екран"
@@ -17451,7 +17526,8 @@ script:
                 id: fullscreen_map_title_label
                 text: !lambda |-
                   return usp_map_legend::title("Карта", id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.label.update:
                 id: fullscreen_weather_title_label
                 text: "Погода / на весь экран"
@@ -17484,7 +17560,8 @@ script:
                 id: fullscreen_map_title_label
                 text: !lambda |-
                   return usp_map_legend::title("Map", id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.label.update:
                 id: fullscreen_weather_title_label
                 text: "Weather / fullscreen"
@@ -17974,7 +18051,8 @@ script:
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
                       id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.button.update:
                 id: dashboard_map_expand_button
                 text: !lambda |-
@@ -17996,7 +18074,7 @@ script:
             - lvgl.label.update:
                 id: dashboard_outage_title_label
                 text: !lambda |-
-                  return usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::OUTAGE_TITLE);
+                  return std::string(usp_outage_area_text::home_title(id(ui_language)));
             - lvgl.label.update:
                 id: dashboard_mains_caption_label
                 text: !lambda |-
@@ -18116,7 +18194,8 @@ script:
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
                       id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.button.update:
                 id: dashboard_map_expand_button
                 text: !lambda |-
@@ -18138,7 +18217,7 @@ script:
             - lvgl.label.update:
                 id: dashboard_outage_title_label
                 text: !lambda |-
-                  return usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::OUTAGE_TITLE);
+                  return std::string(usp_outage_area_text::home_title(id(ui_language)));
             - lvgl.label.update:
                 id: dashboard_mains_caption_label
                 text: !lambda |-
@@ -18258,7 +18337,8 @@ script:
                   return usp_map_legend::title(
                       usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::MAP_TITLE).c_str(),
                       id(alert_live_state) != 0,
-                      usp_map_legend::alerts(id(alert_render_states), 25));
+                      usp_map_legend::alerts(id(alert_render_states), 25),
+                      usp_alert_source::policy().partial());
             - lvgl.button.update:
                 id: dashboard_map_expand_button
                 text: !lambda |-
@@ -18280,7 +18360,7 @@ script:
             - lvgl.label.update:
                 id: dashboard_outage_title_label
                 text: !lambda |-
-                  return usp_home_page_text::label(id(ui_language), usp_home_page_text::Label::OUTAGE_TITLE);
+                  return std::string(usp_outage_area_text::home_title(id(ui_language)));
             - lvgl.label.update:
                 id: dashboard_mains_caption_label
                 text: !lambda |-
@@ -18369,7 +18449,8 @@ script:
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
                             id(alert_live_state) != 0,
-                            usp_map_legend::alerts(id(alert_render_states), 25));
+                            usp_map_legend::alerts(id(alert_render_states), 25),
+                            usp_alert_source::policy().partial());
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18428,7 +18509,8 @@ script:
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
                             id(alert_live_state) != 0,
-                            usp_map_legend::alerts(id(alert_render_states), 25));
+                            usp_map_legend::alerts(id(alert_render_states), 25),
+                            usp_alert_source::policy().partial());
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18487,7 +18569,8 @@ script:
                         return usp_map_legend::title(
                             usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
                             id(alert_live_state) != 0,
-                            usp_map_legend::alerts(id(alert_render_states), 25));
+                            usp_map_legend::alerts(id(alert_render_states), 25),
+                            usp_alert_source::policy().partial());
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18652,18 +18735,15 @@ script:
           } else {
             const uint8_t index = id(shelly_mains_channel) < 3 ? id(shelly_mains_channel) : 0;
             const auto channel = shelly.channels[index];
-            char first[48];
-            std::snprintf(first, sizeof(first), "L%u %.1f V · %.0f W%s",
-                          static_cast<unsigned>(index + 1),
-                          channel.voltage, channel.act_power,
-                          channel.warning ? " !" : "");
             for (int phase = 0; phase < 3; ++phase) {
+              // With one used phase the two empty inputs are not shown.
+              if (id(shelly_single_phase) && phase != index) continue;
               const auto &item = shelly.channels[phase];
-              rows[phase] = usp_power_phases::row(
+              rows[id(shelly_single_phase) ? 0 : phase] = usp_power_phases::row(
                   phase, item, usp_pro3em_phase_quality_451::marker(
                       item.valid, item.meter_error, item.warning, item.voltage));
             }
-            status = first;
+            status = usp_shelly_phase_text::headline(index, channel);
             const auto view = usp_mains_header::present(
                 true, true, shelly.sequence, shelly.auth_required,
                 shelly.reachable, channel.valid,
@@ -18721,7 +18801,7 @@ script:
             - lvgl.label.update:
                 id: i18n_042
                 text: !lambda |-
-                  return usp_power_page_text::label(id(ui_language), usp_power_page_text::Label::SCHEDULE);
+                  return std::string(usp_outage_area_text::power_title(id(ui_language)));
             - lvgl.label.update:
                 id: i18n_043
                 text: !lambda |-
@@ -18777,7 +18857,7 @@ script:
             - lvgl.label.update:
                 id: i18n_042
                 text: !lambda |-
-                  return usp_power_page_text::label(id(ui_language), usp_power_page_text::Label::SCHEDULE);
+                  return std::string(usp_outage_area_text::power_title(id(ui_language)));
             - lvgl.label.update:
                 id: i18n_043
                 text: !lambda |-
@@ -18833,7 +18913,7 @@ script:
             - lvgl.label.update:
                 id: i18n_042
                 text: !lambda |-
-                  return usp_power_page_text::label(id(ui_language), usp_power_page_text::Label::SCHEDULE);
+                  return std::string(usp_outage_area_text::power_title(id(ui_language)));
             - lvgl.label.update:
                 id: i18n_043
                 text: !lambda |-
@@ -20787,10 +20867,13 @@ text_sensor:
       status.auth_required = sample.auth_required;
       status.reachable = sample.reachable;
       status.complete = sample.complete;
+      const bool single_phase = id(web_shelly_phases).current_option() == "1";
       for (uint8_t index = 0; index < 3; ++index) {
+        // With one used phase the two empty inputs are not a fault.
+        if (single_phase && index != id(shelly_mains_channel)) continue;
         if (sample.channels[index].meter_error)
           status.meter_error_mask |= static_cast<uint8_t>(1U << index);
-        if (sample.channels[index].warning ||
+        if (!sample.channels[index].valid || sample.channels[index].warning ||
             usp_pro3em_phase_quality_451::outside_normal_voltage(
                 sample.channels[index].valid, sample.channels[index].voltage))
           status.warning_mask |= static_cast<uint8_t>(1U << index);
@@ -20970,7 +21053,7 @@ text_sensor:
     lambda: |-
       switch (id(alert_live_state)) {
         case 1:
-          return std::string("LIVE");
+          return std::string(usp_alert_source::policy().partial() ? "PARTIAL" : "LIVE");
         case 2:
           return std::string("STALE");
         default:

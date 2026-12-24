@@ -81,8 +81,12 @@ def header_changes(namespace, header):
         "fallback": header.replace(
             "language < 2 ? language : 2", "language < 2 ? language : 0"
         ),
-        "overbound": header.replace(
-            f"index < {len(rows)} ?", f"index < {len(rows) + 1} ?"
+        # Labels used only by newer profiles are not in mapping.json, so take
+        # the real limit from the header and raise it by one.
+        "overbound": re.sub(
+            r"index < (\d+) \?",
+            lambda found: f"index < {int(found.group(1)) + 1} ?",
+            header,
         ),
     }
     assert all(value != header for value in changes.values())

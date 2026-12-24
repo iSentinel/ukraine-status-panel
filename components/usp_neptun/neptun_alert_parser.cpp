@@ -142,9 +142,13 @@ void AlertScanner::finish_object_() {
   const char *name = object_oblast_[0] ? object_oblast_ : object_name_;
   ++result_.entries;
   const int index = region_alert_index(region_id_from_neptun_oblast(name));
-  const uint8_t level = level_from_text(object_level_);
+  uint8_t level = level_from_text(object_level_);
   if (index < 0) { ++result_.unknown_regions; return; }
-  if (level == UINT8_MAX) { ++result_.unknown_levels; return; }
+  if (level == UINT8_MAX) {
+    // The region is on the active alert list, so never show it as clear.
+    ++result_.unknown_levels;
+    level = static_cast<uint8_t>(RegionAlertLevel::YELLOW);
+  }
   result_.levels[static_cast<size_t>(index)] = std::max(
       result_.levels[static_cast<size_t>(index)], level);
 }

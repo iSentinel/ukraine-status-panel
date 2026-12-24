@@ -73,7 +73,7 @@ def main() -> None:
     ), "NEPTUN manual refresh must remain pending"
     require(
         neptun,
-        "if (!this->retry_after_gate_.ready(millis()))",
+        "threats_ok = this->retry_after_gate_.ready(millis()) &&",
         "neptun-shared-host-gate",
     )
 

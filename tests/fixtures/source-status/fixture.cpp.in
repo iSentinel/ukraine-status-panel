@@ -56,7 +56,7 @@ void check_usp_neptun_status_text() {
  for(unsigned language=0; language<256; ++language) {
   const unsigned li=language<2?language:2;
   for(unsigned key=0;key<5;++key) assert(std::strcmp(usp_neptun_status_text::label(language,keys[key]),gold[key][li])==0);
-  for(unsigned key : {5u,255u}) assert(std::strcmp(usp_neptun_status_text::label(language,static_cast<Label>(key)),"")==0);
+  for(unsigned key : {6u,255u}) assert(std::strcmp(usp_neptun_status_text::label(language,static_cast<Label>(key)),"")==0);
  }
 }
 

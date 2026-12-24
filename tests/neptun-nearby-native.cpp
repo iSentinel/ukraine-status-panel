@@ -73,14 +73,14 @@ void list_rules() {
   assert(list.count() == 0);
 }
 
-// Sixteen drones: the newest ones are far away, the oldest one is close.
+// Thirty-six drones: the newest ones are far away, the oldest one is close.
 std::string many_threats_json() {
   std::ostringstream out;
   out << R"({"threats":[)";
-  for (int index = 0; index < 16; ++index) {
+  for (int index = 0; index < 36; ++index) {
     if (index) out << ',';
     const int second = 59 - index;  // Later entries are older.
-    const char *lat = index == 15 ? "50.50" : "49.00";
+    const char *lat = index == 35 ? "50.50" : "49.00";
     out << "{\"id\":\"p" << index << "\",\"region\":\"Київ\",\"type\":\"uav\","
         << "\"status\":\"active\",\"lat\":" << lat << ",\"lon\":30.52,"
         << "\"positionQuality\":\"confirmed\",\"updatedAt\":\"2026-10-20T20:22:"

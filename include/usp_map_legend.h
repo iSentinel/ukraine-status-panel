@@ -35,10 +35,15 @@ size_t alerts(const States &states, size_t regions) {
   return count;
 }
 
-/** Map title with the count. Without data there is no number to show. */
-inline std::string title(const char *name, bool have_data, size_t count) {
+/**
+ * Map title with the count. Without data there is no number to show.
+ * "+" means at least one more alert whose region was not recognised.
+ */
+inline std::string title(const char *name, bool have_data, size_t count,
+                         bool partial = false) {
   std::string text = name;
-  return have_data ? text + ": " + std::to_string(count) : text;
+  if (!have_data) return text;
+  return text + ": " + std::to_string(count) + (partial ? "+" : "");
 }
 
 }  // namespace usp_map_legend

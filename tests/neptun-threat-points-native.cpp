@@ -60,7 +60,7 @@ void filters() {
 std::string capacity_json() {
   std::ostringstream out;
   out << R"({"threats":[)";
-  for (int index = 0; index < 16; ++index) {
+  for (int index = 0; index < 36; ++index) {
     if (index) out << ',';
     const int second = 59 - index;
     out << "{\"id\":\"p" << index
@@ -78,7 +78,7 @@ void capacity() {
   const auto scanner = parse<ThreatScanner>(capacity_json(), 11);
   const auto &result = scanner.result();
   assert(scanner.complete());
-  assert(result.point_candidates == 16);
+  assert(result.point_candidates == 36);
   assert(result.point_count == THREAT_POINT_CAPACITY);
   assert(result.point_dropped_capacity == 4);
   for (size_t index = 1; index < result.point_count; ++index)
@@ -95,10 +95,11 @@ int main(int argc, char **argv) {
     const auto scanner = parse<ThreatScanner>(raw, 29);
     assert(scanner.complete());
     assert(scanner.result().server_epoch != 0);
-    assert(scanner.result().point_count == THREAT_POINT_CAPACITY);
+    assert(scanner.result().point_count > 0);
+    assert(scanner.result().point_count <= THREAT_POINT_CAPACITY);
     std::printf("THREAT_POINT_LIVE_SCHEMA=PASS entries=%u candidates=%u points=%u\n",
                 scanner.result().entries, scanner.result().point_candidates,
                 scanner.result().point_count);
   }
-  std::puts("NEPTUN_THREAT_POINTS=PASS ttl fragmented filters quality heading newest12");
+  std::puts("NEPTUN_THREAT_POINTS=PASS ttl fragmented filters quality heading newest32");
 }

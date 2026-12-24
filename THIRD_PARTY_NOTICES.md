@@ -27,3 +27,28 @@ license. The project modifies only `preferences.cpp`: startup NVS init/open
 failures are reported without automatically erasing stored preferences. Explicit
 factory/preference reset keeps the upstream erase behavior. `UPSTREAM.json`
 records the before/after source hashes and `ESPHOME_LICENSE` retains the license.
+
+## Legacy administrative map data (ODbL)
+
+The legacy map under `assets/alert-map-0.115.0/` derives from
+[Ukraine Administrative GeoJSON Database](https://github.com/darmat1/ukraine-geo-data/tree/1eca9d6972b9eba4cec9f308f53da87c232abfc3),
+source commit `1eca9d6972b9eba4cec9f308f53da87c232abfc3`. Its README at
+that commit identifies OpenStreetMap as the data source and states ODbL.
+The source GeoJSON SHA256 is
+`4e6ba345be21ef353c238f3226bd8ab48ae70a8b265941c7e804e08a57c47e22`.
+The geometry manifest for `assets/dashboard-map-0.115.44/` refers to the
+same source commit. Local transformations include rasterization, projection,
+mask generation and rendering geometry.
+
+**Map data © OpenStreetMap contributors.** Data license: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+See [OpenStreetMap copyright and license](https://www.openstreetmap.org/copyright)
+and [OSMF attribution guidelines](https://osmfoundation.org/wiki/Attribution_Guidelines).
+The project's MIT code license does not relicense the OSM-derived database.
+Rendered map images and derived databases must be assessed separately under
+ODbL; see [OSMF Produced Work guidance](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline).
+
+This notice records source attribution; it is not a complete compliance
+assessment. Before a subsequent release, review visible map attribution,
+access to the applicable database and any derivative-database obligations,
+and retain the exact source and transformation provenance. This documentation
+change does not introduce new map assets or change the runtime display.

@@ -13,6 +13,7 @@ struct Frame {
   std::array<uint8_t, 25> states{};
   uint32_t received_ms{}, sequence{}, signature{};
   bool valid{};
+  bool partial{};  // Part of the alert list was not recognised.
 };
 
 struct Selected {
@@ -36,8 +37,15 @@ template<class Snapshot>
 bool alerts_ready(const Snapshot &s, uint32_t now, uint32_t timeout) {
   // fetch_ok describes only the most recent transport attempt. Keep the
   // last successful alert snapshot usable until its freshness TTL expires.
-  return recent(s.alerts_valid, s.alerts_received_ms, now, timeout)
-      && s.alert_unknown_regions == 0 && s.alert_unknown_levels == 0;
+  // An unrecognised entry makes the data partial, not useless: see
+  // alerts_partial() and region_state().
+  return recent(s.alerts_valid, s.alerts_received_ms, now, timeout);
+}
+
+/** True when NEPTUN sent an alert with an unfamiliar region or level. */
+template<class Snapshot>
+bool alerts_partial(const Snapshot &s) {
+  return s.alert_unknown_regions != 0 || s.alert_unknown_levels != 0;
 }
 
 template<class Counts>
@@ -63,14 +71,19 @@ uint8_t region_state(const Snapshot &s, uint16_t region, uint32_t now,
   if (index < 0) return 0;
   // A failed retry must not erase still-fresh threat details.
   const bool fresh = recent(s.valid, s.received_ms, now, timeout);
-  return state_from_counts(s.alert_levels[static_cast<size_t>(index)],
+  const uint8_t state = state_from_counts(
+      s.alert_levels[static_cast<size_t>(index)],
       s.active_region_threats[static_cast<size_t>(index)], fresh);
+  // The unrecognised alert may belong to this very region, so "clear" is not
+  // confirmed. State 0 is drawn grey and never reads as an all-clear.
+  return state == 1 && s.alert_unknown_regions != 0 ? 0 : state;
 }
 
 template<class Snapshot, class RegionIndex>
 Frame neptun_frame(const Snapshot &s, uint32_t now, uint32_t timeout, RegionIndex index_for) {
   Frame result;
   result.valid = alerts_ready(s, now, timeout);
+  result.partial = alerts_partial(s);
   result.received_ms = s.alerts_received_ms;
   result.sequence = s.sequence;
   for (size_t index = 0; index < result.states.size(); ++index) {
@@ -97,6 +110,8 @@ class Policy {
   void clear_api() { api_.valid = false; }
   const Frame &chosen() const { return chosen_; }
   Source source() const { return source_; }
+  /** Show the "incomplete data" notice only for data that is in use now. */
+  bool partial() const { return source_ != Source::NONE && chosen_.partial; }
 
   Source choose(const Frame &neptun, uint32_t now, uint32_t stale_ms) {
     source_ = Source::NONE;
@@ -137,8 +152,8 @@ Selected selected_for(const Policy &p, const Snapshot &s, uint16_t region,
   value.region = region;
   if (p.source() == Source::NEPTUN) {
     value.valid = alerts_ready(s, now, timeout);
-    value.supported = index_for(region) >= 0;
-    value.state = value.supported ? region_state(s, region, now, timeout, index_for) : 0;
+    value.state = region_state(s, region, now, timeout, index_for);
+    value.supported = value.state != 0;
     value.sequence = s.sequence;
   } else if (p.source() == Source::API) {
     const uint16_t mask_region = region == 31 ? 14 : region;

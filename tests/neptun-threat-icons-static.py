@@ -50,7 +50,7 @@ def main() -> int:
          "approximate quality is not visible in the marker label")
     for token in ("MISSILE", "BALLISTIC", "KAB", "MIG31K"):
         need(token in HELPER, f"missing threat kind {token}")
-    need("THREAT_POINT_CAPACITY = 12" in POINT, "bounded capacity changed")
+    need("THREAT_POINT_CAPACITY = 32" in POINT, "bounded capacity changed")
     need("THREAT_POINT_TTL_SECONDS = 20U * 60U" in POINT,
          "threat icon TTL changed")
     need('"areaOnly"' in PARSER and "object_area_only_" in PARSER and

@@ -94,10 +94,14 @@ const char *test_kind(int state) { return state == 4 ? "Rockets" : "Drone"; }
 
 void test_alert_list() {
   namespace list = usp_design_alert_list;
-  const int none[6] = {0, 1, 1, 0, 1, 1};
+  const int none[6] = {1, 1, 1, 1, 1, 1};
   auto empty = list::build(none, 6, 2, 0, test_name, test_kind, "5 хв");
   CHECK(empty.text[0] == "Немає активних тривог");
   CHECK(empty.text[1].empty() && empty.text[2].empty() && !empty.own_first);
+  // A region without a confirmed state must never read as an all-clear.
+  const int unsure[6] = {0, 1, 1, 0, 1, 1};
+  auto partial = list::build(unsure, 6, 2, 0, test_name, test_kind, "5 хв");
+  CHECK(partial.text[0] == "Немає повних даних" && !partial.own_first);
   const int some[6] = {1, 4, 1, 2, 1, 1};
   auto own = list::build(some, 6, 3, 2, test_name, test_kind, "12 min");
   CHECK(own.own_first);

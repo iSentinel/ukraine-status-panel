@@ -50,8 +50,20 @@ void regional_truth() {
   assert(neptun_frame(s, 110, 1000, region_alert_index).valid);
   s.alerts_fetch_ok = true;
   s.alert_unknown_regions = 1;
-  assert(!neptun_frame(s, 110, 1000, region_alert_index).valid);
+  s.alert_levels[region_alert_index(27)] = 2;
+  frame = neptun_frame(s, 110, 1000, region_alert_index);
+  assert(frame.valid && frame.partial);
+  assert(frame.states[9] == 64);  // Recognised alerts stay visible.
+  assert(region_state(s, 27, 110, 1000, region_alert_index) == 16);
+  // The unrecognised alert may be here, so this is not an all-clear.
+  assert(region_state(s, 3, 110, 1000, region_alert_index) == 0);
   s.alert_unknown_regions = 0;
+  s.alert_unknown_levels = 1;
+  frame = neptun_frame(s, 110, 1000, region_alert_index);
+  assert(frame.valid && frame.partial);
+  assert(region_state(s, 3, 110, 1000, region_alert_index) == 1);
+  s.alert_unknown_levels = 0;
+  assert(!neptun_frame(s, 110, 1000, region_alert_index).partial);
   assert(!neptun_frame(s, 1100, 1000, region_alert_index).valid);
 }
 
@@ -96,7 +108,14 @@ void selected_region() {
   p.choose(n, 110, 1000);
   const auto selected = selected_for(p, s, 31, 110, 1000, region_alert_index);
   assert(selected.valid && selected.supported && selected.state == 64);
+  assert(!p.partial());
+  s.alert_unknown_regions = 1;
+  p.choose(neptun_frame(s, 110, 1000, region_alert_index), 110, 1000);
+  assert(p.partial());
+  const auto unsure = selected_for(p, s, 3, 110, 1000, region_alert_index);
+  assert(unsure.valid && !unsure.supported && unsure.state == 0);
   p.choose(Frame{}, 111, 1000);
+  assert(!p.partial());
   assert(!selected_for(p, s, 31, 111, 1000, region_alert_index).valid);
 }
 

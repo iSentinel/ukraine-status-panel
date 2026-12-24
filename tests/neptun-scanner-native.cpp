@@ -127,6 +127,11 @@ void unicode_fields() {
   const auto literal = parse<AlertScanner>(
       R"({"raions":[{"name":"\\u043c. Київ","level":"red"}],"oblasts":[]})");
   assert(literal.complete() && literal.result().unknown_regions == 1);
+  // A new level name must not hide a listed region.
+  const auto level = parse<AlertScanner>(
+      R"({"raions":[{"name":"Київ","level":"orange"}],"oblasts":[]})");
+  assert(level.complete() && level.result().unknown_levels == 1);
+  assert(level.result().levels[region_alert_index(31)] == 1);
 }
 
 /** Never convert malformed escapes or truncated names into trusted regions. */

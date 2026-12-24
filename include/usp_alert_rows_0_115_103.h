@@ -48,6 +48,13 @@ inline std::string empty(uint8_t language) {
   return "No active alerts";
 }
 
+/** Used when no alert is known but some regions have no confirmed state. */
+inline std::string incomplete(uint8_t language) {
+  if (language == 0) return "Немає повних даних";
+  if (language == 1) return "Нет полных данных";
+  return "Incomplete data";
+}
+
 // Alert renderer states are indexed in ISO-3166-2 mask order (UA-05,
 // UA-07, ...). region_name() uses the panel's internal region IDs instead.
 // Keep this translation identical to select_region_from_map_point.
@@ -56,15 +63,18 @@ inline std::string row(
     uint8_t language) {
   const size_t limit = state_count < 25 ? state_count : 25;
   size_t ordinal = 0;
+  bool unconfirmed = false;
   for (size_t index = 0; index < limit; ++index) {
     const int state = states[index];
+    if (state == 0) unconfirmed = true;
     if (state == 0 || state == 1) continue;
     if (ordinal++ != target) continue;
     return std::string(usp_map_touch::region_name(
                region_id_for_index(index), language)) +
            " · " + kind(state, language);
   }
-  return target == 0 ? empty(language) : std::string();
+  if (target != 0) return std::string();
+  return unconfirmed ? incomplete(language) : empty(language);
 }
 
 }  // namespace usp_alert_rows

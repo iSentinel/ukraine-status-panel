@@ -85,6 +85,7 @@ static void legend() {
   CHECK(usp_map_legend::title("Мапа", true, 3) == "Мапа: 3");
   CHECK(usp_map_legend::title("Мапа", true, 0) == "Мапа: 0");
   CHECK(usp_map_legend::title("Мапа", false, 0) == "Мапа");
+  CHECK(usp_map_legend::title("Мапа", true, 2, true) == "Мапа: 2+");
   // Every state colour of the map must be explained by some legend row.
   for (const int state : {0, 1, 2, 4, 8, 16, 32, 64, 128}) {
     bool found = false;

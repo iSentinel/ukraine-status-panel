@@ -7,6 +7,8 @@
 //  * The card has three rows. When more regions have alerts than fit, the
 //    last row says "+N more" instead of silently cutting the list.
 //  * With no alerts the first row says so and the other rows are empty.
+//  * If some region has no confirmed state, the first row says that the data
+//    is incomplete: it must never read as an all-clear.
 //
 // Region and threat names come from the caller (usp_map_touch and
 // usp_alert_rows), so this file stays free of map and image code.
@@ -35,6 +37,14 @@ inline std::string none_text(unsigned language) {
                                        "Нет активных тревог",
                                        "No active alerts"};
   return kNone[lang(language)];
+}
+
+/** Used when no alert is known but some regions have no confirmed state. */
+inline std::string incomplete_text(unsigned language) {
+  static const char *const kIncomplete[3] = {"Немає повних даних",
+                                             "Нет полных данных",
+                                             "Incomplete data"};
+  return kIncomplete[lang(language)];
 }
 
 /** "+N more regions" in the current language. */
@@ -73,7 +83,10 @@ Rows build(const int *states, size_t count, size_t own, unsigned language,
   Rows rows;
   rows.own_first = own_alert;
   if (total == 0) {
-    rows.text[0] = none_text(language);
+    bool unconfirmed = false;
+    for (size_t index = 0; index < count; ++index)
+      unconfirmed = unconfirmed || states[index] == 0;
+    rows.text[0] = unconfirmed ? incomplete_text(language) : none_text(language);
     return rows;
   }
   const size_t shown = total > kRows ? kRows - 1 : total;

@@ -133,34 +133,65 @@ bool verified_identity(const std::string &body) {
   if (document.isNull() || !document.is<JsonObject>()) return false;
   JsonObjectConst root = document.as<JsonObjectConst>();
   if (!root["model"].is<const char *>()) return false;
-  const char *model = root["model"].as<const char *>();
-  return model != nullptr && std::string(model) == "SPEM-003CEBEU63"
+  const auto model = root["model"].as<JsonString>();
+  return !model.isNull() &&
+         std::string_view(model.c_str(), model.size()) == "SPEM-003CEBEU63"
          && root["gen"].is<int>() && root["gen"].as<int>() == 2;
 }
 
+/**
+ * Accept device-wide errors only when the readings are still usable.
+ *
+ * A lost phase breaks the phase order, so "phase_sequence" is a warning. Any
+ * other error, such as a missing sensor type, makes all numbers unreliable.
+ */
+bool usable_device_errors(JsonVariantConst value, bool *warning) {
+  if (!read_warnings(value, warning)) return false;
+  for (JsonVariantConst entry : value.as<JsonArrayConst>()) {
+    const auto name = entry.as<JsonString>();
+    if (name.isNull() ||
+        std::string_view(name.c_str(), name.size()) != "phase_sequence")
+      return false;
+  }
+  return true;
+}
+
+/** A phase without voltage has no frequency, and that is a valid reading. */
+bool plausible_frequency(EmPhase *phase) {
+  static constexpr float DEAD_PHASE_VOLTS = 50.0f;
+  if (phase->freq >= 40 && phase->freq <= 70) return true;
+  phase->freq = NAN;
+  return phase->voltage < DEAD_PHASE_VOLTS;
+}
+
+/** Read one phase; on failure keep only the reason, never a partial reading. */
 bool parse_phase(JsonObjectConst root, char prefix, EmPhase *out) {
   const std::string id(1, prefix);
   const auto field = [&](const char *suffix) { return id + suffix; };
   EmPhase next{};
-  if (!empty_errors(root[field("_errors").c_str()]) ||
-      !read_warnings(root[field("_flags").c_str()], &next.warning))
+  if (!empty_errors(root[field("_errors").c_str()])) {
+    out->meter_error = true;
+    return false;
+  }
+  if (!read_warnings(root[field("_flags").c_str()], &next.warning))
     return false;
   if (!numeric(root[field("_voltage").c_str()], &next.voltage, true) ||
-      !numeric(root[field("_freq").c_str()], &next.freq, true) ||
+      !numeric(root[field("_freq").c_str()], &next.freq, false) ||
       !numeric(root[field("_current").c_str()], &next.current, true) ||
       !numeric(root[field("_act_power").c_str()], &next.act_power, true))
     return false;
   if (!numeric(root[field("_aprt_power").c_str()], &next.aprt_power, false) ||
       !numeric(root[field("_pf").c_str()], &next.pf, false))
     return false;
-  if (next.voltage <= 0 || next.voltage > 300 ||
-      next.freq < 40 || next.freq > 70 || next.current < 0)
+  if (next.voltage < 0 || next.voltage > 300 || next.current < 0 ||
+      !plausible_frequency(&next))
     return false;
   next.valid = true;
   *out = next;
   return true;
 }
 
+/** Read all phases; one unreadable phase does not discard the others. */
 bool parse_three_phase(const std::string &body,
                        std::array<EmPhase, 3> *channels) {
   if (body.empty() || body.size() > 2048 ||
@@ -168,12 +199,17 @@ bool parse_three_phase(const std::string &body,
   auto document = json::parse_json(body);
   if (document.isNull() || !document.is<JsonObject>()) return false;
   JsonObjectConst root = document.as<JsonObjectConst>();
+  bool order_warning = false;
   if (!root["id"].is<int>() || root["id"].as<int>() != 0 ||
-      !empty_errors(root["errors"])) return false;
+      !usable_device_errors(root["errors"], &order_warning)) return false;
   std::array<EmPhase, 3> next{};
+  bool any_valid = false;
   for (unsigned index = 0; index < next.size(); ++index) {
-    if (!parse_phase(root, "abc"[index], &next[index])) return false;
+    if (!parse_phase(root, "abc"[index], &next[index])) continue;
+    next[index].warning |= order_warning;
+    any_valid = true;
   }
+  if (!any_valid) return false;
   *channels = next;
   return true;
 }
