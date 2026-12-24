@@ -20,18 +20,29 @@ uint32_t SecretText::preference_key_() {
   return key;
 }
 
+template<size_t Size> void SecretText::load_record_() {
+  this->preference_ =
+      global_preferences->make_preference<uint8_t[Size]>(this->preference_key_());
+  uint8_t storage[Size]{};
+  if (!this->preference_.load(&storage)) return;
+  if (storage[0] < Size)
+    this->secret_.assign(reinterpret_cast<char *>(storage + 1), storage[0]);
+  else
+    ESP_LOGW(TAG, "Stored secret length is invalid");
+}
+
+template<size_t Size> bool SecretText::save_record_() {
+  uint8_t storage[Size]{};
+  storage[0] = static_cast<uint8_t>(this->secret_.size());
+  std::memcpy(storage + 1, this->secret_.data(), this->secret_.size());
+  return this->preference_.save(&storage);
+}
+
 /** Restore only into private storage; never publish the restored secret. */
 void SecretText::setup() {
   if (this->restore_value_) {
-    this->preference_ =
-        global_preferences->make_preference<uint8_t[65]>(this->preference_key_());
-    uint8_t storage[65]{};
-    if (this->preference_.load(&storage)) {
-      if (storage[0] <= 64U)
-        this->secret_.assign(reinterpret_cast<char *>(storage + 1), storage[0]);
-      else
-        ESP_LOGW(TAG, "Stored secret length is invalid");
-    }
+    if (this->long_field_()) this->load_record_<129>();
+    else this->load_record_<65>();
     this->previous_ = this->secret_;
   }
   this->publish_state("");
@@ -40,10 +51,8 @@ void SecretText::setup() {
 /** Save a zero-filled legacy length-prefixed record only when it changed. */
 void SecretText::save_() {
   if (!this->restore_value_ || this->secret_ == this->previous_) return;
-  uint8_t storage[65]{};
-  storage[0] = static_cast<uint8_t>(this->secret_.size());
-  std::memcpy(storage + 1, this->secret_.data(), this->secret_.size());
-  if (!this->preference_.save(&storage)) {
+  if (!(this->long_field_() ? this->save_record_<129>()
+                            : this->save_record_<65>())) {
     this->status_set_warning("Secret could not be saved");
     ESP_LOGW(TAG, "Secret could not be saved");
     return;
@@ -54,7 +63,7 @@ void SecretText::save_() {
 
 /** Deliver the value internally and publish only an empty state to clients. */
 void SecretText::control(const std::string &value) {
-  if (value.size() > 64U) {
+  if (value.size() > static_cast<size_t>(this->traits.get_max_length())) {
     ESP_LOGW(TAG, "Secret input is too long");
     return;
   }

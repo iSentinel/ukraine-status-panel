@@ -88,6 +88,25 @@ void check_lengths() {
   require_empty(field);
 }
 
+/** Long service keys use a 129-byte record; other fields keep 65 bytes. */
+void check_long_field() {
+  memory = Memory{};
+  Field field, restored;
+  for (Field *item : {&field, &restored}) {
+    item->traits.max_length = 128;
+    item->set_restore_value(true);
+  }
+  field.setup();
+  field.control(std::string(128, 'k'));
+  field.control(std::string(129, 'x'));
+  assert(memory.save_calls == 1);
+  assert(memory.records.begin()->second.size() == 129);
+  restored.setup();
+  assert(restored.secret_value() == std::string(128, 'k'));
+  require_empty(field);
+  require_empty(restored);
+}
+
 /** Keep failed writes retryable and preserve the previous stored bytes. */
 void check_save_failure() {
   memory = Memory{};
@@ -127,6 +146,7 @@ int main() {
   check_write_and_clear();
   check_transient();
   check_lengths();
+  check_long_field();
   check_save_failure();
   check_corrupt();
   std::cout << "SECRET_TEXT_NATIVE=PASS legacy/current/transient/clear/limits/retry/corrupt public_state_empty\n";

@@ -22,7 +22,7 @@ CONFIG_SCHEMA = (
                 {"PASSWORD": text.TextMode.TEXT_MODE_PASSWORD}, upper=True
             ),
             cv.Optional(CONF_MIN_LENGTH, default=0): cv.int_range(min=0, max=0),
-            cv.Optional(CONF_MAX_LENGTH, default=64): cv.int_range(min=64, max=64),
+            cv.Optional(CONF_MAX_LENGTH, default=64): cv.one_of(64, 128, int=True),
             cv.Optional(CONF_RESTORE_VALUE, default=False): cv.boolean,
             cv.Optional(CONF_SET_ACTION): automation.validate_automation(single=True),
         }

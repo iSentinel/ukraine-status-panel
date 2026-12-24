@@ -23,6 +23,10 @@ class SecretText : public text::Text, public Component {
   void control(const std::string &value) override;
   uint32_t preference_key_();
   void save_();
+  /** Fixed-size record: one length byte, then the text and zeros. */
+  template<size_t Size> void load_record_();
+  template<size_t Size> bool save_record_();
+  bool long_field_() { return this->traits.get_max_length() > 64; }
   bool restore_value_{false};
   std::string secret_;
   std::string previous_;

@@ -91,6 +91,16 @@ void SvitloBotClient::request_ping() {
   }
 }
 
+void SvitloBotClient::observe_power(bool mains_on) {
+  std::lock_guard<std::mutex> lock(this->power_mutex_);
+  this->power_gate_.observe(mains_on, millis_64());
+}
+
+bool SvitloBotClient::power_confirmed() const {
+  std::lock_guard<std::mutex> lock(this->power_mutex_);
+  return this->power_gate_.open(millis_64());
+}
+
 bool SvitloBotClient::configured() const { return this->key_copy_().size() >= 4U; }
 
 bool SvitloBotClient::last_ok() const {
@@ -126,20 +136,25 @@ void SvitloBotClient::worker_entry(void *argument) {
 }
 
 void SvitloBotClient::worker_loop() {
+  uint32_t last_ping_ms = millis() - MIN_PING_GAP_MS;
   while (!this->stop_worker_.load(std::memory_order_acquire)) {
     const uint32_t now = millis();
     const bool manual_pending =
         this->ping_requested_.load(std::memory_order_acquire);
     const bool due = time_reached(now, this->next_refresh_ms_);
     if ((manual_pending || due) && this->enabled() && this->configured() &&
+        this->power_confirmed() &&
+        time_reached(now, last_ping_ms + MIN_PING_GAP_MS) &&
         this->retry_after_gate_.ready(now)) {
       bool manual = false;
       if (manual_pending) {
         manual = this->ping_requested_.exchange(
             false, std::memory_order_acq_rel);
       }
-      this->perform_ping_(!manual);
-      this->next_refresh_ms_ = millis() + this->refresh_interval_ms_;
+      const bool done = this->perform_ping_(!manual);
+      if (done) last_ping_ms = millis();
+      this->next_refresh_ms_ =
+          millis() + (done ? this->refresh_interval_ms_ : GATE_BUSY_RETRY_MS);
     } else if (due && (!this->enabled() || !this->configured())) {
       this->next_refresh_ms_ = now + this->refresh_interval_ms_;
     }
@@ -147,21 +162,22 @@ void SvitloBotClient::worker_loop() {
   }
 }
 
-void SvitloBotClient::perform_ping_(bool scheduled) {
+bool SvitloBotClient::perform_ping_(bool scheduled) {
   if (!network::is_connected()) {
     this->commit_result_(false, 0, 0);
-    return;
+    return true;
   }
   const std::string key = this->key_copy_();
-  if (key.size() < 4U) return;
+  if (key.size() < 4U) return true;
   const std::string url = std::string(BASE_URL) + key;
   usp_network::HttpsTransaction network_tx(
       "svitlobot", usp_network::HttpsPriority::BACKGROUND, 500);
   if (!network_tx.acquired()) {
-    ESP_LOGW(TAG, "SvitloBot ping skipped: HTTPS gate busy");
-    this->commit_result_(false, 0, 0);
-    return;
+    ESP_LOGW(TAG, "SvitloBot ping delayed: HTTPS gate busy");
+    return false;
   }
+  // Other requests may have held the gate for seconds: check again.
+  if (!this->enabled() || !this->power_confirmed()) return false;
   usp_http_retry_after::HeaderCapture retry_after;
   esp_http_client_config_t config = {};
   config.url = url.c_str();
@@ -178,7 +194,7 @@ void SvitloBotClient::perform_ping_(bool scheduled) {
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client == nullptr) {
     this->commit_result_(false, 0, 0);
-    return;
+    return true;
   }
   const uint32_t started = millis();
   const esp_err_t error = esp_http_client_perform(client);
@@ -196,6 +212,7 @@ void SvitloBotClient::perform_ping_(bool scheduled) {
   ESP_LOGI(TAG, "Ping %s status=%d duration=%lu ms scheduled=%s",
            ok ? "OK" : "failed", status,
            static_cast<unsigned long>(duration), YESNO(scheduled));
+  return true;
 }
 
 std::string SvitloBotClient::key_copy_() const {

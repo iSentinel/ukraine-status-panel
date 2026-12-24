@@ -1,0 +1,44 @@
+#pragma once
+// Colour legend and alert count for the maps.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "usp_alert_region_colors.h"
+
+namespace usp_map_legend {
+
+struct Entry {
+  uint8_t state;  // Same region state codes as on the map.
+  const char *text[3];
+};
+
+// Only colours that differ on the map get a row.
+constexpr Entry ENTRIES[] = {
+    {4, {"Ракети", "Ракеты", "Missiles"}},
+    {64, {"Балістика", "Баллистика", "Ballistic"}},
+    {16, {"Тривога / КАБ", "Тревога / КАБ", "Alert / bombs"}},
+    {2, {"БПЛА / загроза", "БПЛА / угроза", "Drones / threat"}},
+    {32, {"Вибухи", "Взрывы", "Explosions"}},
+    {1, {"Немає тривоги", "Нет тревоги", "No alert"}},
+    {0, {"Немає даних", "Нет данных", "No data"}},
+};
+constexpr size_t COUNT = sizeof(ENTRIES) / sizeof(ENTRIES[0]);
+
+/** Regions with an alert. 0 is "no data" and 1 is "clear". */
+template<class States>
+size_t alerts(const States &states, size_t regions) {
+  size_t count = 0;
+  for (size_t index = 0; index < regions; ++index)
+    if (states[index] != 0 && states[index] != 1) ++count;
+  return count;
+}
+
+/** Map title with the count. Without data there is no number to show. */
+inline std::string title(const char *name, bool have_data, size_t count) {
+  std::string text = name;
+  return have_data ? text + ": " + std::to_string(count) : text;
+}
+
+}  // namespace usp_map_legend

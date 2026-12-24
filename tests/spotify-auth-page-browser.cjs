@@ -69,7 +69,12 @@ async function serve(f,route) {
           path.join(ROOT,"firmware/webui/usp-spotify-auth-return.js"):path.join(ROOT,"firmware/webui/spotify-auth",file)))});
   }
   if(u.origin==="https://accounts.spotify.com" && u.pathname==="/authorize")
-    return route.fulfill({contentType:"text/html",body:"<!doctype html><title>Fixture provider</title>"});
+    // The real Spotify page cuts the link to the window that opened it.
+    return route.fulfill({contentType:"text/html",
+      headers:f.severed?{"Cross-Origin-Opener-Policy":"same-origin"}:{},
+      body:"<!doctype html><title>Fixture provider</title>"});
+  if(u.origin==="https://return.test" && f.silentReturn)
+    return route.fulfill({contentType:"text/html",body:"<!doctype html><title>Old return page</title>"});
   if(u.origin==="https://return.test") {
     const file=u.pathname==="/cb"?"index.html":path.basename(u.pathname);
     if(["index.html","relay.js","relay.css"].includes(file))
@@ -154,6 +159,63 @@ async function popupSuccess(browser,denied=false) {
     assert.equal(new URL(popup.url()).search,"");
     assert.equal(await f.page.locator("#status").getAttribute("data-state")==="connected",false);
     assert.equal(await f.page.locator("#open-login").isVisible(),false);
+  } finally {await finish(f);}
+}
+/** Spotify cut the window link: the same window brings the result to the panel. */
+async function severedReturn(browser,denied=false) {
+  const f=await fixture(browser);f.severed=true;
+  try {
+    const popup=await begin(f);
+    assert.equal(await popup.evaluate(()=>window.opener),null);
+    assert.equal(await f.page.evaluate(()=>document.getElementById("hint").hidden),true);
+    await f.page.clock.runFor(1100);
+    assert.equal(await f.page.locator("#hint").isVisible(),false);
+    await navigatePopup(popup,REDIRECT+"?state="+STATE+(denied?"&error=access_denied":"&code=a%2B%2F%25%26%3D"));
+    await popup.waitForURL(f.origin+BASE);
+    await popup.waitForFunction(state=>document.getElementById("status").dataset.state===state,denied?"idle":"code_pending");
+    await poll(f);
+    const sent=f.posts.filter(p=>p.name==="callback");
+    assert.equal(sent.length,1);
+    assert.deepEqual(sent[0].fields,denied?{state:STATE,error:"access_denied"}:{state:STATE,code:"a+/%&="});
+    // The remembered address is used once: a repeated return is manual.
+    await popup.goto(REDIRECT+"?state="+STATE+"&code=again");
+    assert.equal(await popup.locator("#manual").isVisible(),true);
+    assert.deepEqual(await popup.evaluate(()=>Object.keys(sessionStorage)),[]);
+  } finally {await finish(f);}
+}
+
+/** A return page that never answers must not block the Spotify sign-in. */
+async function silentReturn(browser) {
+  const f=await fixture(browser);f.silentReturn=true;
+  try {
+    await fill(f);
+    const pending=f.context.waitForEvent("page");
+    await f.page.locator("#connect").click();
+    const popup=await pending;
+    await popup.waitForURL(u=>u.origin==="https://return.test");
+    await f.page.clock.runFor(6100);
+    await popup.waitForURL(u=>u.origin==="https://accounts.spotify.com");
+  } finally {await finish(f);}
+}
+
+/** Only a local panel address and the matching sign-in may be remembered. */
+async function foreignPanel(browser) {
+  const f=await fixture(browser);
+  try {
+    for(const [panel,state] of [["https://evil.test",STATE],["http://8.8.8.8",STATE],[f.origin+"/x",STATE],[f.origin,"short"]]) {
+      const pending=f.context.waitForEvent("page");
+      await f.page.evaluate(url=>{window.open(url);},REDIRECT+"#"+new URLSearchParams({panel,state}));
+      const popup=await pending;
+      await popup.waitForFunction(()=>location.hash==="");
+      assert.deepEqual(await popup.evaluate(()=>Object.keys(sessionStorage)),[]);
+      await popup.close();
+    }
+    const page=await f.context.newPage();
+    await page.goto(REDIRECT);
+    await page.evaluate(panel=>sessionStorage.setItem("usp-spotify-panel",JSON.stringify({panel,state:"x".repeat(22)})),f.origin);
+    await page.goto(REDIRECT+"?state="+STATE+"&code=other-sign-in");
+    assert.equal(await page.locator("#manual").isVisible(),true);
+    assert.equal(f.posts.length,0);
   } finally {await finish(f);}
 }
 async function manual(browser) {
@@ -371,7 +433,9 @@ async function main() {
   try {
     for(const [name,run] of [["registered-login",()=>registeredLogin(browser)],["registered-draft",()=>registeredDraft(browser)],["malformed-application",()=>malformedApplication(browser)],
       ["first-setup",()=>firstSetup(browser)],["change-application",()=>changeApplication(browser)],["sign-out",()=>signOut(browser)],["unavailable",()=>unavailable(browser)],["popup-code",()=>popupSuccess(browser)],
-      ["popup-denial",()=>popupSuccess(browser,true)],["manual",()=>manual(browser)],
+      ["popup-denial",()=>popupSuccess(browser,true)],["severed-code",()=>severedReturn(browser)],
+      ["severed-denial",()=>severedReturn(browser,true)],["silent-return",()=>silentReturn(browser)],
+      ["foreign-panel",()=>foreignPanel(browser)],["manual",()=>manual(browser)],
       ["lost-begin",()=>lost(browser,"begin")],["lost-callback",()=>lost(browser,"callback")],
       ["stale-status",()=>staleStatus(browser)],["bad-url",()=>badUrl(browser)],["navigated-opener",()=>navigatedOpener(browser)]]) {
       await run();completed.push(name);console.log(name+" PASS");

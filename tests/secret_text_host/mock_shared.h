@@ -41,7 +41,8 @@ class ESPPreferenceObject {
 class Preferences {
  public:
   template<typename T> ESPPreferenceObject make_preference(uint32_t key) {
-    static_assert(sizeof(T) == 65, "Legacy format must be exactly 65 bytes");
+    static_assert(sizeof(T) == 65 || sizeof(T) == 129,
+                  "Records are 65 bytes, or 129 for long keys");
     ESPPreferenceObject object;
     object.key = key;
     return object;
@@ -72,7 +73,8 @@ inline uint32_t fnv1_hash(const char *value) {
 namespace text {
 struct Traits {
   unsigned get_min_length() const { return 0; }
-  unsigned get_max_length() const { return 64; }
+  unsigned max_length = 64;
+  unsigned get_max_length() const { return max_length; }
   const char *get_pattern_c_str() const { return ""; }
 };
 class Text {

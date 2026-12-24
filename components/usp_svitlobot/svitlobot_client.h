@@ -2,6 +2,7 @@
 
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
+#include "power_gate.h"
 #include "usp_http_retry_after.h"
 
 #include <atomic>
@@ -25,6 +26,9 @@ class SvitloBotClient : public Component {
   void set_enabled(bool value);
   void set_key(const std::string &value);
   void request_ping();
+  /** One Shelly reading: true only when mains power was measured. */
+  void observe_power(bool mains_on);
+  bool power_confirmed() const;
 
   Trigger<> *get_update_trigger() { return &update_trigger_; }
 
@@ -48,12 +52,18 @@ class SvitloBotClient : public Component {
 
   static void worker_entry(void *argument);
   void worker_loop();
-  void perform_ping_(bool scheduled);
+  /** Returns false when the ping should be tried again soon. */
+  bool perform_ping_(bool scheduled);
   std::string key_copy_() const;
   void commit_result_(bool ok, int code, uint32_t duration_ms);
 
   mutable std::mutex key_mutex_;
   mutable std::mutex state_mutex_;
+  mutable std::mutex power_mutex_;
+  PowerGate power_gate_{};
+  // The service allows two pings in 45 seconds; stay well below.
+  static constexpr uint32_t MIN_PING_GAP_MS = 30000;
+  static constexpr uint32_t GATE_BUSY_RETRY_MS = 2000;
   std::string key_;
   Snapshot snapshot_{};
 

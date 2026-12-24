@@ -173,6 +173,7 @@ class ConfigurationPage {
     this.ids.manual.addEventListener("input",()=>this.render());
     this.translate();
     this.poll();this.timer=setInterval(()=>this.poll(),3000);
+    this.submitReturned();
     addEventListener("pagehide",()=>this.dispose(),{once:true});
   }
 
@@ -317,7 +318,7 @@ class ConfigurationPage {
           this.ids["open-login"].hidden=true;this.showError(new Error("callback_rejected"));
         } else {this.noteKey="manual";this.render();}
       }});
-    this.popup.location=uri.href;
+    this.channel.start(uri.href);
   }
 
   async submit(result) {
@@ -331,6 +332,15 @@ class ConfigurationPage {
       if(data.state==="denied")this.noteKey="denied";
     } catch (error) {this.showError(error);}
     finally {this.busy=false;this.render();}
+  }
+
+  /** The return page opened this window with the sign-in result after "#". */
+  submitReturned() {
+    if (!location.hash) return;
+    const fields=Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+    history.replaceState(null,"",location.pathname);
+    try {this.submit(manualResult(JSON.stringify({type:"usp-spotify-callback",...fields})));}
+    catch (error) {this.showError(error);}
   }
 
   submitManual() {
