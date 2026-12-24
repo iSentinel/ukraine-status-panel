@@ -42,8 +42,9 @@ async function initialize(page, language) {
     fixtureSource.emit({id:"group",name:"Outage Group Code",domain:"text",
       sorting_group:"SvitloBot",state:"10.1"});
   }, language);
-  const consent = page.locator(".usp-external-consent");
-  if (await consent.count()) await consent.click();
+  // The page draws on the next frame, so wait for the button. Checking for it
+  // at once skipped the click on slow machines and the address fields never came.
+  await page.locator(".usp-external-consent").click();
   await page.locator(".usp-finder input").first().waitFor();
 }
 
