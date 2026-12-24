@@ -5993,7 +5993,8 @@ lvgl:
                 - obj:
                     id: fullscreen_map_legend
                     x: 14
-                    y: 356
+                    # Above the hint line at y 464.
+                    y: 308
                     width: 180
                     height: 150
                     pad_all: 0
@@ -18341,7 +18342,10 @@ script:
                   - lvgl.label.update:
                       id: i18n_023
                       text: !lambda |-
-                        return usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE);
+                        return usp_map_legend::title(
+                            usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
+                            id(alert_live_state) != 0,
+                            usp_map_legend::alerts(id(alert_render_states), 25));
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18397,7 +18401,10 @@ script:
                   - lvgl.label.update:
                       id: i18n_023
                       text: !lambda |-
-                        return usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE);
+                        return usp_map_legend::title(
+                            usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
+                            id(alert_live_state) != 0,
+                            usp_map_legend::alerts(id(alert_render_states), 25));
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18453,7 +18460,10 @@ script:
                   - lvgl.label.update:
                       id: i18n_023
                       text: !lambda |-
-                        return usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE);
+                        return usp_map_legend::title(
+                            usp_map_page_text::label(id(ui_language), usp_map_page_text::Label::PAGE_TITLE).c_str(),
+                            id(alert_live_state) != 0,
+                            usp_map_legend::alerts(id(alert_render_states), 25));
                   - lvgl.label.update:
                       id: i18n_024
                       text: !lambda |-
@@ -18583,6 +18593,11 @@ script:
           usp_lcd_navigation::label_text(
               id(fullscreen_map_title_label),
               usp_map_legend::title(full[lang], have_data, count).c_str());
+          usp_lcd_navigation::label_text(
+              id(i18n_023),
+              usp_map_legend::title(
+                  usp_map_page_text::label(lang, usp_map_page_text::Label::PAGE_TITLE).c_str(),
+                  have_data, count).c_str());
           auto &look = usp_status_draw::settings();
           const uint8_t palette = usp_alert_palette::sanitize_mode(id(ui_alert_palette));
           if (look.language != lang || look.palette != palette) {
