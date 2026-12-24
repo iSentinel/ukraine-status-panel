@@ -27,7 +27,7 @@ require(volume.count("on_release:") == 1 and "on_value:" not in volume, "volume 
 require(PRIVATE.count("id: spotify_device_row_") == 8, "device selector must stay bounded at 8 rows")
 require(PRIVATE.count("id: spotify_queue_row_") == 12, "queue view must stay bounded at 12 rows")
 require(PRIVATE.count("request_devices_refresh()") == 2, "device refresh must stay explicit")
-require(PRIVATE.count("request_queue_refresh()") == 2, "queue refresh must stay explicit")
+require(PRIVATE.count("request_queue_refresh()") == 2, "the queue is asked for only by its button and its open window")
 require(PRIVATE.count("request_queue_add(uri)") == 1, "queue add must have one UI mutation path")
 require(PRIVATE.count("request_shuffle_toggle()") == 1, "shuffle must have one explicit mutation path")
 require(PRIVATE.count("request_repeat(usp_spotify_modes::Repeat::") == 3, "repeat must expose exactly three explicit states")

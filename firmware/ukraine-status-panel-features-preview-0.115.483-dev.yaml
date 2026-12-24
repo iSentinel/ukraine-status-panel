@@ -12591,7 +12591,7 @@ lvgl:
                     if(usp_spotify_queue_modal::runtime()==nullptr)return;
                     usp_lcd_navigation::controller().set_modal_root(id(spotify_queue_modal));
                     usp_lcd_navigation::hidden(id(spotify_queue_modal), false);
-                    id(spotify_auth_api).request_queue_refresh();
+                    usp_spotify_queue_modal::runtime()->asked_at=0;  // ask for the queue now
                 - script.execute: refresh_spotify_queue_modal
           - button:
               id: spotify_modes_button
@@ -13884,8 +13884,13 @@ script:
           if(!id(spotify_auth_api).copy_queue(&runtime->queue,&updated_at))return;
           usp_spotify_playback_worker::PlaybackState playback{};
           usp_spotify_tokens::Phase phase=usp_spotify_tokens::Phase::IDLE;
-          const bool playback_ok=id(spotify_auth_api).copy_playback(&playback,&phase) &&
+          const bool playback_read=id(spotify_auth_api).copy_playback(&playback,&phase);
+          const bool playback_ok=playback_read &&
               usp_spotify_queue_modal::playback_add_allowed(playback,phase,millis());
+          // While the window is open, keep the queue current.
+          if(playback_read && usp_spotify_queue_modal::refresh_due(*runtime,playback,millis()) &&
+             id(spotify_auth_api).request_queue_refresh())
+            usp_spotify_queue_modal::refresh_asked(runtime,playback,millis());
           const usp_spotify_queue_modal::Widgets widgets{
               id(spotify_queue_modal),id(spotify_queue_modal_title),id(spotify_queue_modal_status),
               id(spotify_queue_current),id(spotify_queue_footer),id(spotify_queue_refresh),

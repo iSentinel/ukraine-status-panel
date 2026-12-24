@@ -11,7 +11,8 @@
 
 namespace esphome::usp_spotify_auth {
 constexpr size_t STAGE4_DEVICE_BODY=16384;
-constexpr size_t STAGE4_QUEUE_BODY=32768;
+/** Twenty tracks take about 80 KB; podcast descriptions can take twice that. */
+constexpr size_t STAGE4_QUEUE_BODY=256*1024;
 /** Twenty recently played tracks come with long country lists. */
 constexpr size_t STAGE4_LIST_BODY=160*1024;
 struct Stage4HttpResult {

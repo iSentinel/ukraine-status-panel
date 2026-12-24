@@ -13,6 +13,7 @@
 #include "freertos/idf_additions.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/log.h"
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -702,7 +703,7 @@ bool SpotifyAuthApi::setup_stage4_() {
       ExternalRAMAllocator<usp_spotify_stage4_binding::SharedState>::ALLOC_EXTERNAL);
   this->stage4_state_=stage4_state_allocator.make_unique();
   ExternalRAMAllocator<char> stage4_body_allocator(ExternalRAMAllocator<char>::ALLOC_EXTERNAL);
-  this->stage4_body_=stage4_body_allocator.make_unique_array_for_overwrite(STAGE4_LIST_BODY);
+  this->stage4_body_=stage4_body_allocator.make_unique_array_for_overwrite(std::max(STAGE4_LIST_BODY,STAGE4_QUEUE_BODY));
   ExternalRAMAllocator<usp_spotify_stage4_binding::ReadWorkspace> scratch_allocator(
       ExternalRAMAllocator<usp_spotify_stage4_binding::ReadWorkspace>::ALLOC_EXTERNAL);
   this->stage4_workspace_=scratch_allocator.make_unique();
@@ -812,7 +813,8 @@ bool parse_devices_body(const char *body,size_t size,usp_spotify_devices::Catalo
 bool parse_queue_body(const char *body,size_t size,usp_spotify_queue::Queue *output) {
   if(!body||!size||!output)return false;
   PlaybackJsonAllocator allocator;JsonDocument document(&allocator);
-  const auto error=deserializeJson(document,body,size);
+  const auto filter=usp_spotify_queue::answer_filter();
+  const auto error=deserializeJson(document,body,size,DeserializationOption::Filter(filter));
   return error==DeserializationError::Ok&&!document.overflowed()&&document.is<JsonObject>()&&
       usp_spotify_queue::parse_into(document.as<JsonObjectConst>(),output);
 }
@@ -1006,13 +1008,21 @@ void SpotifyAuthApi::poll_devices_(uint32_t generation,std::string_view token,st
 void SpotifyAuthApi::poll_queue_(uint32_t generation,std::string_view token,std::string_view scope) {
   auto &queue=this->stage4_workspace_->queue;queue.clear();
   IdfStage4Transport transport;Stage4HttpResult response{};
-  if(this->stage4_coordinator_->api_ready(millis())&&has_queue_read_scope(scope))
+  const bool allowed=has_queue_read_scope(scope);
+  if(allowed&&this->stage4_coordinator_->api_ready(millis()))
     response=transport.queue(token,this->stage4_body_.get(),STAGE4_QUEUE_BODY);
   this->stage4_coordinator_->provider_response(response.status,response.attempted,
       response.retry_known,response.retry_excessive,response.retry_seconds,millis());
   const bool parsed=response.attempted&&response.complete&&response.status==200&&
       parse_queue_body(this->stage4_body_.get(),response.size,&queue);
   usp_spotify_pkce::zeroize(this->stage4_body_.get(),STAGE4_QUEUE_BODY);
+  if(allowed&&!response.attempted) {
+    // The network was busy (alerts go first): keep the shown queue and ask again soon.
+    this->queue_refresh_requested_.store(true,std::memory_order_release);
+    return;
+  }
+  ESP_LOGI(TAG,"Queue: status=%d size=%u rows=%u",response.status,
+           unsigned(response.size),unsigned(parsed?queue.count:0));
   {
     std::unique_lock<std::mutex> lock(this->state_mutex_,std::try_to_lock);
     if(lock.owns_lock()&&generation==this->generation()) {
@@ -1110,7 +1120,7 @@ void SpotifyAuthApi::poll_library_(uint32_t generation) {
     this->worker_context_->force_reauth(this->session_persistence_ready_?&this->session_persistence_:nullptr);
 }
 
-/** Devices and queue are fetched only after an explicit UI refresh request. */
+/** Devices and queue are fetched only when their window asks for them. */
 void SpotifyAuthApi::poll_stage4_reads_() {
   if(!this->stage4_coordinator_||!this->stage4_state_||!this->stage4_body_||
      !this->stage4_workspace_||!this->worker_context_)return;
@@ -1122,7 +1132,7 @@ void SpotifyAuthApi::poll_stage4_reads_() {
   }
   // A devices 401 may clear the token; never reuse its old string view.
   if(!this->worker_context_->current(generation))return;
-  if(this->queue_refresh_requested_.exchange(false,std::memory_order_acq_rel)) {
+  if(!alerts_need_network()&&this->queue_refresh_requested_.exchange(false,std::memory_order_acq_rel)) {
     const auto token=this->worker_context_->access(millis());
     if(!token.empty())this->poll_queue_(generation,token,this->worker_context_->scope(millis()));
   }

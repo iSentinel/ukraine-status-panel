@@ -14,6 +14,8 @@ constexpr size_t MAX_NAME=160;
 constexpr size_t MAX_SUBTITLE=192;
 constexpr uint32_t QUEUE_TTL_MS=10000;
 constexpr uint32_t REQUEST_TTL_MS=3000;
+/** The open window asks again this often and shows the last answer this long. */
+constexpr uint32_t REFRESH_MS=10000,VIEW_TTL_MS=45000;
 enum class ItemType:uint8_t{NONE,TRACK,EPISODE};
 enum class Phase:uint8_t{IDLE,QUEUED,IN_FLIGHT};
 enum class Outcome:uint8_t{NONE,CONFIRMED,REAUTH,FORBIDDEN,RATE_LIMIT,RETRY};
@@ -65,6 +67,20 @@ inline bool parse_item(JsonObjectConst object,Item*out){
   if(next.type==ItemType::TRACK){JsonArrayConst artists=object["artists"].as<JsonArrayConst>();if(artists.isNull()||artists.size()==0)return false;for(JsonObjectConst artist:artists){std::string_view artist_name;if(artist.isNull()||!text(artist["name"],&artist_name)||!append(next.subtitle,artist_name))return false;}}
   else {JsonObjectConst show=object["show"].as<JsonObjectConst>();std::string_view show_name;if(show.isNull()||!text(show["name"],&show_name)||!copy_utf8(next.subtitle,show_name))return false;}
   *out=next;return true;
+}
+/** Fields kept while reading an answer; long country lists are dropped. */
+inline JsonDocument answer_filter(){
+  JsonDocument filter;
+  JsonObject item=filter["queue"].add<JsonObject>();
+  for(const char *key:{"type","uri","name","duration_ms"})item[key]=true;
+  item["artists"][0]["name"]=true;
+  item["show"]["name"]=true;
+  filter["currently_playing"]=item;
+  return filter;
+}
+/** Ask for the queue on opening (asked_at 0), after a track change and every 10 s. */
+inline bool refresh_due(uint32_t asked_at,uint32_t now,bool track_changed){
+  return asked_at==0||track_changed||uint32_t(now-asked_at)>=REFRESH_MS;
 }
 /** Parse into caller-owned scratch. Partial data is never marked valid. */
 inline bool parse_into(JsonObjectConst root,Queue*out){
