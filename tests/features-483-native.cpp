@@ -42,8 +42,9 @@ static void mains() {
 
 static void fact() {
   usp_power_fact::Recorder day;
-  const uint32_t today = usp_power_fact::date_key(2026, 12, 24);
-  CHECK(today == 20261224);
+  const uint32_t today = usp_power_fact::day_number(2026, 12, 24);
+  CHECK(today == 20811);  // date -d 2026-12-24 +%s / 86400
+  day.roll(today);
   CHECK(day.totals(600).unknown == 600);
   CHECK(usp_power_fact::summary(day.totals(600), 0) == "Факт: немає даних Shelly");
   CHECK(day.record(today, 0, State::ON));
@@ -61,13 +62,85 @@ static void fact() {
   CHECK(usp_power_fact::summary(sum, 1) == "Факт: есть 0:05 · нет 0:05 · без данных 0:10");
   // Restart: the saved day comes back; a foreign record does not.
   usp_power_fact::Recorder after;
-  CHECK(after.restore(day.day()) && after.at(0) == State::OFF);
-  usp_power_fact::Day foreign;
+  CHECK(after.restore(*day.find(today)) && after.today() == today && after.at(0) == State::OFF);
+  usp_power_fact::Day foreign = *day.find(today);
   foreign.magic = 1;
   CHECK(!after.restore(foreign) && after.at(1) == State::ON);
-  // Midnight clears everything, also when the first reading is unknown.
-  CHECK(after.record(today + 1, 0, State::UNKNOWN));
-  CHECK(after.totals(1440).unknown == 1440);
+  // Midnight starts an empty day and keeps yesterday.
+  CHECK(after.roll(today + 1) && !after.roll(today + 1));
+  CHECK(after.totals(1440).unknown == 1440 && after.at(today, 0) == State::OFF);
+  // The single day of the first .483 builds is taken over once.
+  usp_power_fact::OldDay old{usp_power_fact::OLD_MAGIC, 20261224, day.find(today)->fact};
+  usp_power_fact::Recorder taken;
+  CHECK(taken.restore_old(old) && taken.at(today, 0) == State::OFF && taken.today() == today);
+  CHECK(!taken.restore_old({}));
+}
+
+/** A day of the outage schedule as the panel gives it. */
+struct Timeline {
+  struct Slot { uint16_t start_min, end_min; uint8_t type; };
+  bool confirmed{true};
+  size_t count{0};
+  Slot slots[4]{};
+};
+
+/** Seven days, the schedule beside them, and what they add up to. */
+static void week() {
+  using namespace usp_power_fact;
+  CHECK(date_text(day_number(2026, 12, 24)) == "24.12" && date_text(day_number(2028, 2, 29)) == "29.02");
+  CHECK(date_text(day_number(2027, 1, 1)) == "01.01" && date_text(day_number(2027, 3, 1)) == "01.03");
+  CHECK(day_number(2028, 3, 1) - day_number(2028, 2, 28) == 2);
+  const uint32_t today = day_number(2027, 1, 2);
+  Recorder log;
+  log.roll(today - 1);
+  Timeline plan{true, 2, {{60, 120, 2}, {120, 180, 3}}};
+  CHECK(log.record_plan(0, plan, false) && !log.record_plan(0, plan, false));
+  CHECK(log.plan_at(today - 1, 11) == Plan::ON && log.plan_at(today - 1, 12) == Plan::OFF);
+  CHECK(log.plan_at(today - 1, 24) == Plan::POSSIBLE && log.plan_at(today - 1, 36) == Plan::ON);
+  // The cut came 30 minutes late and lasted into the "possible" hours.
+  for (int m = 0; m < 240; m += 5) log.record(today - 1, m, m >= 90 && m < 150 ? State::OFF : State::ON);
+  auto sum = log.totals(today - 1, 240);
+  CHECK(sum.off == 60 && sum.on == 180 && sum.compared == 180 && sum.matched == 150 && sum.unplanned == 0);
+  CHECK(day_line(sum, 1) == "нет 1:00 · совпало 83 %");
+  // A changed schedule leaves the past alone; an emergency empties the rest.
+  Timeline later{true, 1, {{0, 1440, 2}}};
+  CHECK(log.record_plan(300, later, false));
+  CHECK(log.plan_at(today - 1, 0) == Plan::ON && log.plan_at(today - 1, 60) == Plan::OFF);
+  CHECK(log.record_plan(600, Timeline{false}, true) && log.plan_at(today - 1, 119) == Plan::OFF);
+  CHECK(log.plan_at(today - 1, 120) == Plan::UNKNOWN);
+  CHECK(!log.record_plan(600, Timeline{false}, false));  // Provider silent.
+  // A cut over midnight is written into both days; unplanned at night.
+  CHECK(log.known_until() == (static_cast<int64_t>(today - 1) * 1440 + 240) * 60);
+  log.roll(today);
+  CHECK(log.known_until() == (static_cast<int64_t>(today - 1) * 1440 + 240) * 60);
+  log.record_plan(0, Timeline{}, false);
+  CHECK(log.record_cut((static_cast<int64_t>(today) * 1440 - 60) * 60, (static_cast<int64_t>(today) * 1440 + 29) * 60));
+  CHECK(log.at(today - 1, 275) == State::UNKNOWN && log.at(today - 1, 276) == State::OFF);
+  CHECK(log.at(0) == State::OFF && log.at(5) == State::OFF && log.at(6) == State::UNKNOWN);
+  sum = log.week(60);
+  CHECK(sum.off == 60 + 60 + 30 && sum.unplanned == 30 && sum.unknown == 1440 - 300 + 30);
+  CHECK(week_line(sum, 1) == "Всего: без света 2:30 · вне графика 0:30 · без данных 19:30 · совпало 71 %");
+  CHECK(day_line({}, 1) == "нет данных" && day_line({0, 5, 0, 0, 0, 0}, 2) == "off 0:05 · no schedule");
+  // An outage or a new plan is written at once, "still on" every 15 minutes.
+  Recorder quiet;
+  quiet.roll(today);
+  CHECK(quiet.record(today, 0, State::ON) && quiet.save_due(0));
+  while (quiet.next_unsaved() != nullptr) {}
+  CHECK(quiet.record(today, 5, State::ON) && !quiet.save_due(5) && quiet.save_due(15));
+  while (quiet.next_unsaved() != nullptr) {}
+  CHECK(!quiet.save_due(30));
+  CHECK(quiet.record(today, 20, State::OFF) && quiet.save_due(20));
+  while (quiet.next_unsaved() != nullptr) {}
+  CHECK(quiet.record_plan(21, Timeline{}, false) && quiet.save_due(21));
+  // Only changed days are written; older than a week is refused.
+  int saved = 0;
+  while (log.next_unsaved() != nullptr) ++saved;
+  CHECK(saved == 2 && log.next_unsaved() == nullptr);
+  CHECK(!log.record(today - 7, 0, State::ON) && !log.record(today + 1, 0, State::ON));
+  CHECK(log.record(today - 6, 0, State::ON) && log.next_unsaved()->number == today - 6);
+  log.roll(today + 6);
+  CHECK(log.find(today - 1) == nullptr && log.find(today) != nullptr);
+  CHECK(log.record_cut(0, (static_cast<int64_t>(today + 6) * 1440) * 60) && log.week(0).off == 6 * 1440);
 }
 
 /** The meter goes off with the mains and tells later when it was back. */
@@ -91,14 +164,17 @@ static void power_cut() {
   CHECK(alone.observe(State::ON, 5100, 5200, 4900).to == 0);
 
   usp_power_fact::Recorder day;
-  const uint32_t today = usp_power_fact::date_key(2026, 12, 24);
+  const uint32_t today = usp_power_fact::day_number(2026, 12, 24);
+  const int64_t midnight = static_cast<int64_t>(today) * 86400;
+  day.roll(today);
   CHECK(day.known_until() == 0);
   day.record(today, 61, State::ON);
-  CHECK(day.known_until() == 65);
-  CHECK(day.record_cut(today, 64, 121) && !day.record_cut(today, 64, 121));
+  CHECK(day.known_until() == midnight + 65 * 60);
+  CHECK(day.record_cut(midnight + 64 * 60, midnight + 121 * 60));
+  CHECK(!day.record_cut(midnight + 64 * 60, midnight + 121 * 60));
   CHECK(day.at(11) == State::UNKNOWN && day.at(12) == State::OFF);
   CHECK(day.at(24) == State::OFF && day.at(25) == State::UNKNOWN);
-  CHECK(day.known_until() == 125);
+  CHECK(day.known_until() == midnight + 125 * 60);
 }
 
 static void phases() {
@@ -203,6 +279,7 @@ static void ai_cards() {
 int main() {
   mains();
   fact();
+  week();
   power_cut();
   phases();
   legend();

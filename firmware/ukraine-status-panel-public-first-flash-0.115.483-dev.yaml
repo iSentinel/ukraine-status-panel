@@ -155,6 +155,12 @@ esphome:
 
 
 
+  # A planned restart must not lose the last minutes of the power record.
+  on_shutdown:
+    then:
+      - script.execute: save_power_days
+      - lambda: global_preferences->sync();
+
   on_boot:
     - priority: -101
       then:
@@ -224,7 +230,7 @@ esphome:
     - priority: -100
       then:
         # Drawing code of the legends and of the actual power bar, and
-        # today's saved power history.
+        # the saved power history of the last seven days.
         - lambda: |-
             usp_status_draw::settings().font = id(usp_i18n_18)->get_lv_font();
             for (auto *legend : {id(alert_map_legend), id(fullscreen_map_legend)})
@@ -232,9 +238,20 @@ esphome:
                                   LV_EVENT_DRAW_POST, nullptr);
             lv_obj_add_event_cb(id(power_fact_bar), usp_status_draw::draw_fact,
                                 LV_EVENT_DRAW_POST, nullptr);
-            usp_power_fact::Day stored;
-            if (id(power_fact_preference).load(&stored))
-              usp_power_fact::recorder().restore(stored);
+            lv_obj_add_event_cb(id(power_week_view), usp_status_draw::draw_week,
+                                LV_EVENT_DRAW_POST, nullptr);
+            // One flash record per day, so a step rewrites 152 bytes only.
+            auto &history = usp_power_fact::recorder();
+            usp_power_fact::OldDay old;
+            if (global_preferences->make_preference<usp_power_fact::OldDay>(
+                    fnv1_hash("usp_power_fact_v1"), true).load(&old))
+              history.restore_old(old);
+            for (int i = 0; i < usp_power_fact::DAYS; ++i) {
+              id(power_day_preferences)[i] = global_preferences->make_preference<usp_power_fact::Day>(
+                  fnv1_hash("usp_power_day_v2") + i, true);
+              usp_power_fact::Day stored;
+              if (id(power_day_preferences)[i].load(&stored)) history.restore(stored);
+            }
         - script.execute: refresh_wifi_icon
         - script.execute: refresh_lcd_navigation
         - lambda: |-
@@ -1139,11 +1156,10 @@ touchscreen:
 
 
 globals:
-  # POWER483: flash record with today's actual power, 80 bytes.
-  - id: power_fact_preference
-    type: ESPPreferenceObject
+  # POWER483: flash records with actual power and schedule, one per day.
+  - id: power_day_preferences
+    type: ESPPreferenceObject[7]
     restore_value: no
-    initial_value: 'global_preferences->make_preference<usp_power_fact::Day>(fnv1_hash("usp_power_fact_v1"), true)'
   # One owning text view shared by ordinary and fullscreen weather.
   - id: weather_ui_view
     type: usp_weather_view::WeatherView
@@ -7667,7 +7683,7 @@ lvgl:
                     id: power_outage_provider_label
                     x: 280
                     y: 20
-                    width: 360
+                    width: 320
                     text: "Yasno: not configured"
                     text_font: usp_i18n_18
                     text_color: 0xFACC15
@@ -7685,6 +7701,20 @@ lvgl:
                     on_click:
                       - lambda: |-
                           id(outage_client).request_refresh();
+
+                - button:
+                    id: power_week_open
+                    x: 610
+                    y: 10
+                    width: 150
+                    height: 48
+                    radius: 10
+                    bg_color: 0x16263A
+                    text: "Statistics"
+                    text_font: usp_i18n_18
+                    on_click:
+                      - lambda: usp_lcd_navigation::hidden(id(power_week_view), false);
+                      - script.execute: refresh_power_fact
 
                 - label:
                     x: 7
@@ -8265,6 +8295,51 @@ lvgl:
                     text: ""
                     text_font: usp_i18n_18
                     text_color: 0xCBD5E1
+
+                # Outage statistics; opened over the timeline of this card.
+                # The seven rows are painted by usp_status_draw::draw_week.
+                - obj:
+                    id: power_week_view
+                    x: 0
+                    y: 0
+                    width: 966
+                    height: 234
+                    pad_all: 0
+                    radius: 16
+                    bg_color: 0x0C1828
+                    border_width: 0
+                    hidden: true
+                    scrollable: false
+                    widgets:
+                      - label:
+                          id: power_week_title
+                          x: 20
+                          y: 12
+                          width: 730
+                          text: ""
+                          text_font: usp_i18n_20
+                          text_color: 0x90A4B8
+                      - button:
+                          id: power_week_close
+                          x: 770
+                          y: 4
+                          width: 150
+                          height: 44
+                          radius: 10
+                          bg_color: 0x16263A
+                          text: "Schedule"
+                          text_font: usp_i18n_18
+                          on_click:
+                            - lambda: usp_lcd_navigation::hidden(id(power_week_view), true);
+                      - label:
+                          id: power_week_total
+                          x: 20
+                          y: 203
+                          width: 926
+                          height: 28
+                          text: ""
+                          text_font: usp_i18n_18
+                          text_color: 0xCBD5E1
 
           - button:
               id: i18n_046
@@ -16577,36 +16652,41 @@ script:
           const auto now = id(panel_time).now();
           if (!id(clock_sntp_synced) || !now.is_valid()) return;
           auto &history = usp_power_fact::recorder();
-          const uint32_t today = usp_power_fact::date_key(now.year, now.month, now.day_of_month);
+          const uint32_t today = usp_power_fact::day_number(now.year, now.month, now.day_of_month);
           const int minute = now.hour * 60 + now.minute;
           bool changed = history.roll(today);
           // The meter goes off together with the mains; back again, it tells
           // when it was switched on, and the silence before that was a cut.
           const uint32_t clock = static_cast<uint32_t>(now.timestamp);
-          const uint32_t midnight = clock - minute * 60 - now.second;
-          const int known_until = history.known_until();
+          // The records use local time; twice a year an hour may be off.
+          const int64_t local = static_cast<int64_t>(today) * 86400 + minute * 60 + now.second;
+          const int64_t offset = local - clock;
+          const int64_t known_until = history.known_until();
           const auto cut = usp_power_fact::cut_finder().observe(
-              state, clock, known_until == 0 ? 0 : midnight + known_until * 60,
+              state, clock, known_until == 0 ? 0 : static_cast<uint32_t>(known_until - offset),
               shelly.started_by_power ? static_cast<uint32_t>(clock -
                   (static_cast<int64_t>(millis_64()) - shelly.started_ms) / 1000) : 0);
           if (cut.to != 0) {
             ESP_LOGI("usp.power", "Power cut found, %u min", static_cast<unsigned>((cut.to - cut.from) / 60));
             id(history_store).record_mains_cut(cut.from, cut.to);
-            if (cut.to >= midnight)
-              changed |= history.record_cut(today,
-                  cut.from <= midnight ? 0 : static_cast<int>((cut.from - midnight) / 60),
-                  static_cast<int>((cut.to - midnight) / 60));
+            changed |= history.record_cut(cut.from + offset, cut.to + offset);
           }
           // "No data" is not a power cut, so only a clear answer is written.
           if (state != usp_mains_state::State::UNKNOWN)
             id(history_store).record_mains(state == usp_mains_state::State::ON);
-          // Saved only when a five-minute step changes, to spare the flash.
           changed |= history.record(today, minute, state);
-          if (changed) {
-            const auto day = history.day();
-            id(power_fact_preference).save(&day);
-            id(refresh_power_fact).execute();
-          }
+          const auto view = id(outage_client).power_view_frame();
+          changed |= history.record_plan(minute, view.timeline,
+              view.timeline.valid && view.fetch_ok && !view.stale && !view.timeline.confirmed);
+          if (history.save_due(minute)) id(save_power_days).execute();
+          if (changed) id(refresh_power_fact).execute();
+
+  - id: save_power_days
+    then:
+      - lambda: |-
+          auto &history = usp_power_fact::recorder();
+          while (const auto *day = history.next_unsaved())
+            id(power_day_preferences)[day->number % usp_power_fact::DAYS].save(day);
 
   - id: refresh_power_fact
     mode: restart
@@ -16621,11 +16701,14 @@ script:
             - lambda: |-
                 const unsigned lang = id(ui_language);
                 const auto now = id(panel_time).now();
-                usp_power_fact::Totals totals;
+                usp_power_fact::Totals totals, week;
                 if (id(clock_sntp_synced) && now.is_valid()) {
-                  usp_power_fact::recorder().roll(usp_power_fact::date_key(
+                  const int minute = now.hour * 60 + now.minute;
+                  usp_power_fact::recorder().roll(usp_power_fact::day_number(
                       now.year, now.month, now.day_of_month));
-                  totals = usp_power_fact::recorder().totals(now.hour * 60 + now.minute);
+                  totals = usp_power_fact::recorder().totals(minute);
+                  week = usp_power_fact::recorder().week(minute);
+                  usp_status_draw::settings().minute = minute;
                 }
                 usp_lcd_navigation::label_text(
                     id(power_fact_label), usp_power_fact::summary(totals, lang).c_str());
@@ -16634,6 +16717,17 @@ script:
                 usp_lcd_navigation::label_text(
                     id(power_fact_name), usp_power_fact::bar_name(true, lang));
                 lv_obj_invalidate(id(power_fact_bar));
+                using usp_power_fact::Label;
+                usp_status_draw::settings().language = lang;
+                usp_lcd_navigation::button_text(
+                    id(power_week_open), usp_power_fact::label(Label::OPEN, lang));
+                usp_lcd_navigation::button_text(
+                    id(power_week_close), usp_power_fact::label(Label::CLOSE, lang));
+                usp_lcd_navigation::label_text(
+                    id(power_week_title), usp_power_fact::label(Label::TITLE, lang));
+                usp_lcd_navigation::label_text(
+                    id(power_week_total), usp_power_fact::week_line(week, lang).c_str());
+                lv_obj_invalidate(id(power_week_view));
   # POWER483_END: actual power
 
   # MAP483: the number of regions with an alert is part of both map titles.

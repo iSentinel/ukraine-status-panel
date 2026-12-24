@@ -12,6 +12,7 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 - Alert window with separate melodies for a yellow alert, a red alert and the all-clear, a sound switch and quiet hours.
 - Old alert data is shown as unknown (grey regions, `--`), never as "no alert".
 - Shelly Pro 3EM: per-phase readings, actual power under the outage plan, and power cuts marked once the meter is back.
+- Seven days of outage statistics: plan and actual, hours without power, how well the schedule came true.
 - The panel finds the meter again by its name when the router gives it another address.
 
 ## Open: needs hardware
@@ -24,7 +25,7 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 
 ## Open: needs a person at the panel
 
-- Confirm whether the rare map flicker of earlier versions is gone.
+- Rare flicker: the screen loses one frame while flash is being erased (91 ms instead of 46). The panel now writes less often. Running from PSRAM (`execute_from_psram`) removes it completely, but leaves too little free PSRAM; about 1 MB has to be freed first. Confirm whether the flicker is still noticeable.
 - Try the Wi-Fi trial, a static address and an alarm missed while the panel was off.
 
 ## Open: needs a release

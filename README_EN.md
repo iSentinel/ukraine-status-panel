@@ -8,16 +8,17 @@ A local-first touch dashboard for the **Waveshare ESP32-S3-Touch-LCD-7B**. The p
 
 - Ukraine alert map and active-alert list
 - Weather, current conditions and forecast
-- Read-only **Shelly Pro EM-50** voltage/power monitoring
+- Read-only **Shelly Pro 3EM** voltage/power monitoring
 - Battery voltage/status UI for the board 1S Li-Po input
 - Optional SHT41/SHT45 support without blocking boot when the sensor is absent
 - Spotify authorization, playback controls and artwork pipeline
   ([how to connect Spotify](docs/SPOTIFY_SETUP_EN.md))
-- Local history, outage timeline and room history
+- Outage schedule next to what really happened, with 7-day statistics
+- Local event history and room history
 - Touch-first LVGL UI with full-screen map/weather modes
 - Authenticated private Web UI and Wi-Fi provisioning
 - Guarded OTA flow with rollback/release-integrity checks
-- ESPHome **2026.10.1** / ESP-IDF **5.5.6** reference toolchain
+- Profile 0.115.483 builds with ESPHome **2026.12.2** / ESP-IDF **5.5.6**; the earlier main profile uses 2026.10.1
 
 ## Reference hardware
 
@@ -27,7 +28,7 @@ A local-first touch dashboard for the **Waveshare ESP32-S3-Touch-LCD-7B**. The p
 - Optional 1S 3.7 V Li-Po battery
 - Optional SHT4x on the shared I²C expansion path
 - Optional passive buzzer
-- Optional Shelly Pro EM-50 on the local network
+- Optional Shelly Pro 3EM on the local network
 
 ## Development policy
 
