@@ -4,11 +4,11 @@ The public source checkout is **0.115.407-dev** and the first-flash
 release metadata remains `validation-required`. It is not a public
 hardware-validated firmware image.
 
-A separately maintained physical panel has installed `0.115.415-dev`.
-The last accepted rollback is `0.115.414-dev`. That private source,
-compiled image, hardware evidence and production configuration are not
-present in this public checkout. A public `.407` CI pass does not
-qualify the installed `.415` image.
+A separately maintained physical panel runs `0.115.483-dev`; its source
+is the branch `firmware/0.115.483-next`. The last accepted rollback is
+`0.115.414-dev`. The compiled image, hardware evidence and production
+configuration are not present in this public checkout. A public `.407`
+CI pass does not qualify the installed `.483` image.
 
 ## Pending validations
 

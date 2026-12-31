@@ -2,7 +2,7 @@
 
 The published source snapshot is `0.115.407-dev`; it is not a
 hardware-validated release and must not be mistaken for the separately
-installed physical firmware `0.115.415-dev`. The last accepted physical
+installed physical firmware `0.115.483-dev`. The last accepted physical
 rollback is `0.115.414-dev`.
 
 Use the repository production wrapper, not an unguarded raw build:
