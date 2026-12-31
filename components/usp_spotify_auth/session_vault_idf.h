@@ -205,9 +205,9 @@ class IdfCrypto final : public Crypto {
     if(!this->set_key_(&ctx)){mbedtls_gcm_free(&ctx);return false;}
     const auto *aad=reinterpret_cast<const uint8_t *>(&header);
     const int rc=encrypt ? mbedtls_gcm_crypt_and_tag(&ctx,MBEDTLS_GCM_ENCRYPT,
-        sizeof(Plaintext),nonce,NONCE_BYTES,aad,sizeof(Header),input,output,TAG_BYTES,tag)
+        sizeof(Plaintext),nonce,NONCE_BYTES,aad,sizeof(Header),input,output,VAULT_TAG_BYTES,tag)
       : mbedtls_gcm_auth_decrypt(&ctx,sizeof(Plaintext),nonce,NONCE_BYTES,aad,sizeof(Header),
-        tag,TAG_BYTES,input,output);
+        tag,VAULT_TAG_BYTES,input,output);
     mbedtls_gcm_free(&ctx);return rc==0;
   }
 

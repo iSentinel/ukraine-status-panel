@@ -1,0 +1,142 @@
+  # Ask GitHub for the newest version of the selected list.
+  - id: check_for_update
+    mode: restart
+    then:
+      - lambda: |-
+          auto &now = usp_online_update::state();
+          if (now.installing) return;
+          now.requested = true;
+          now.answered = false;
+          now.install_failed = false;
+          now.asked_ms = millis();
+          id(online_update).status_clear_error();
+          id(online_update).update();
+      - script.execute: refresh_update_window
+
+  # A list has arrived. An answer for the other list is asked for again: the
+  # owner may switch while the previous check is still running.
+  - id: update_list_received
+    mode: restart
+    then:
+      - lambda: |-
+          namespace online = usp_online_update;
+          const auto selected = online::channel(id(update_channel), "${firmware_version}");
+          if (!online::from_channel(id(online_update).update_info.firmware_url, selected)) {
+            id(check_for_update).execute();
+            return;
+          }
+          online::state().requested = false;
+          online::state().answered = true;
+          id(refresh_update_window).execute();
+
+  - id: set_update_channel
+    mode: restart
+    parameters:
+      value: int
+    then:
+      - lambda: |-
+          if (usp_online_update::state().installing) return;
+          id(update_channel) = value;
+          id(online_update).set_source_url(usp_online_update::manifest_url(
+              usp_online_update::channel(value, "${firmware_version}")));
+          id(check_for_update).execute();
+
+  # Start the installation. The pause lets the screen show the warning first,
+  # because the picture stands still while the file is being written.
+  - id: install_update
+    mode: single
+    then:
+      - lambda: |-
+          namespace online = usp_online_update;
+          const auto &info = id(online_update).update_info;
+          auto &now = online::state();
+          if (now.installing || now.requested || !now.answered ||
+              !online::offered(info.title, info.latest_version, "${firmware_version}"))
+            return;
+          id(online_update).status_clear_error();
+          now.installing = true;
+      - script.execute: refresh_update_window
+      - delay: 700ms
+      - lambda: |-
+          if (usp_online_update::state().installing) id(online_update).perform(false);
+
+  - id: open_update_window
+    mode: restart
+    then:
+      - lambda: |-
+          usp_lcd_navigation::controller().set_modal_root(id(update_window));
+          usp_lcd_navigation::hidden(id(update_window), false);
+      - script.execute: check_for_update
+
+  - id: close_update_window
+    mode: restart
+    then:
+      - lambda: |-
+          if (usp_online_update::state().installing) return;
+          usp_lcd_navigation::hidden(id(update_window), true);
+          usp_lcd_navigation::controller().set_modal_root(nullptr);
+
+  # Put the current texts into the settings button and the update window.
+  - id: refresh_update_window
+    mode: restart
+    then:
+      - lambda: |-
+          namespace online = usp_online_update;
+          using online::Label;
+          if (!id(lcd_navigation_ready)) return;
+          const unsigned lang = id(ui_language);
+          const std::string version = "${firmware_version}";
+          const auto &info = id(online_update).update_info;
+          const bool error = id(online_update).status_has_error();
+          const bool offer = online::offered(info.title, info.latest_version, version);
+          const auto status = online::status(online::state(), error, offer, millis());
+          // A failed installation frees the buttons for another try.
+          if (status == online::Status::INSTALL_FAILED) {
+            online::state().installing = false;
+            online::state().install_failed = true;
+          }
+          const std::string text = online::status_text(status, info.latest_version, lang);
+          const std::string row = status == online::Status::AVAILABLE
+              ? text : std::string(online::label(Label::TITLE, lang));
+          usp_lcd_navigation::button_text(id(open_update_button), row.c_str());
+          if (lv_obj_has_flag(id(update_window), LV_OBJ_FLAG_HIDDEN)) return;
+          usp_lcd_navigation::label_text(id(update_window_title), online::label(Label::TITLE, lang));
+          usp_lcd_navigation::label_text(id(update_window_installed),
+              (online::label(Label::INSTALLED, lang) + version).c_str());
+          usp_lcd_navigation::label_text(id(update_window_status), text.c_str());
+          usp_lcd_navigation::label_text(id(update_window_note), online::label(Label::BETA_NOTE, lang));
+          usp_lcd_navigation::button_text(id(update_window_close), online::label(Label::CLOSE, lang));
+          usp_lcd_navigation::button_text(id(update_stable_button), online::label(Label::STABLE, lang));
+          usp_lcd_navigation::button_text(id(update_beta_button), online::label(Label::BETA, lang));
+          usp_lcd_navigation::button_text(id(update_check_button), online::label(Label::CHECK, lang));
+          usp_lcd_navigation::button_text(id(update_install_button), online::label(Label::INSTALL, lang));
+          usp_lcd_navigation::hidden(id(update_install_button), status != online::Status::AVAILABLE);
+          const bool beta = online::channel(id(update_channel), version) == online::Channel::BETA;
+          lv_obj_set_style_border_color(id(update_stable_button),
+              lv_color_hex(beta ? 0x263D57 : 0x60A5FA), LV_PART_MAIN);
+          lv_obj_set_style_border_color(id(update_beta_button),
+              lv_color_hex(beta ? 0x60A5FA : 0x263D57), LV_PART_MAIN);
+
+  # Once per second: keep the texts fresh and tell about a new version once.
+  # The message waits until nothing else is open and the screen is on.
+  - id: online_update_tick
+    mode: restart
+    then:
+      - script.execute: refresh_update_window
+      - lambda: |-
+          namespace online = usp_online_update;
+          auto &now = online::state();
+          const auto &info = id(online_update).update_info;
+          if (!now.answered || now.requested || now.installing ||
+              info.latest_version == now.announced ||
+              !online::offered(info.title, info.latest_version, "${firmware_version}")) return;
+          if (!id(lcd_navigation_ready) || id(whats_new_open) ||
+              id(panel_lvgl).is_paused() || id(personal_alarms).active() ||
+              usp_lcd_navigation::controller().modal_open()) return;
+          now.announced = info.latest_version;
+          const unsigned lang = id(ui_language);
+          id(own_window_open).execute(
+              online::label(online::Label::FOUND, lang) + info.latest_version, "",
+              online::label(online::Label::WHERE, lang),
+              usp_whats_new::FILL, usp_whats_new::SHOWN_MS);
+

@@ -102,7 +102,8 @@ const copy = {
     installHint: 'Інсталяція стирає попередню конфігурацію цього ESP32-S3.',
     warning: 'Браузер: потрібна підтримка Web Serial і пряме USB-підключення.',
     expiry: 'Налаштування: вікно Setup/Improv активне 15 хвилин; після тайм-ауту перезапустіть живлення панелі.',
-    releaseGate: 'Публічний образ доступний лише після апаратної перевірки саме цієї версії.'
+    releaseGate: 'Публічний образ доступний лише після апаратної перевірки саме цієї версії.',
+    releaseBeta: 'Це бета-версія. Вона може мати помилки. Наступні версії панель отримує через Wi-Fi: Налаштування - Система - Оновлення.'
   },
   ru: {
     device: 'Waveshare ESP32-S3-Touch-LCD-7B — первая установка через USB.',
@@ -112,7 +113,8 @@ const copy = {
     installHint: 'Установка стирает предыдущую конфигурацию этого ESP32-S3.',
     warning: 'Браузер: требуется поддержка Web Serial и прямое USB-подключение.',
     expiry: 'Настройка: окно Setup/Improv активно 15 минут; после тайм-аута перезапитайте панель.',
-    releaseGate: 'Публичный образ доступен только после аппаратной проверки именно этой версии.'
+    releaseGate: 'Публичный образ доступен только после аппаратной проверки именно этой версии.',
+    releaseBeta: 'Это бета-версия. В ней могут быть ошибки. Следующие версии панель получает по Wi-Fi: Настройки - Система - Обновление.'
   },
   en: {
     device: 'Waveshare ESP32-S3-Touch-LCD-7B — first installation over USB.',
@@ -122,7 +124,8 @@ const copy = {
     installHint: 'Installation erases the previous configuration on this ESP32-S3.',
     warning: 'Browser: Web Serial support and a direct USB connection are required.',
     expiry: 'Provisioning: Setup/Improv stays open for 15 minutes; power-cycle the panel after timeout.',
-    releaseGate: 'A public image is available only after hardware acceptance of that exact version.'
+    releaseGate: 'A public image is available only after hardware acceptance of that exact version.',
+    releaseBeta: 'This is a beta version. It may have faults. The panel gets later versions over Wi-Fi: Settings - System - Update.'
   }
 };
 function setLanguage(lang) {
@@ -143,6 +146,13 @@ document.querySelectorAll('[data-lang]').forEach((button) => {
 const preferred = localStorage.getItem('usp-installer-language') ||
   (navigator.language || 'en').slice(0, 2);
 setLanguage(preferred);
+// A beta version (such as 1.2.3-beta.1) is not covered by the usual promise
+// about hardware checks, so the page says plainly that it is a beta.
+fetch('manifest.json').then((answer) => answer.json()).then((manifest) => {
+  if (!String(manifest.version).includes('-beta')) return;
+  document.querySelector('.status').dataset.i18n = 'releaseBeta';
+  setLanguage(document.documentElement.lang);
+}).catch(() => {});
 </script>
 </body>
 </html>

@@ -1,0 +1,28 @@
+# Keeps large functions linkable on this chip; needed with the Web UI.
+usp_xtensa_literals:
+
+# Firmware updates from GitHub (public build only).
+# The panel only looks for a new version; the owner starts the installation.
+# Every image is signed: the panel refuses a file without the right signature.
+http_request:
+  id: update_http
+  timeout: 15s
+  verify_ssl: true
+  buffer_size_rx: 2048
+  useragent: ukraine-status-panel
+
+ota:
+  - platform: http_request
+    id: online_ota
+    http_request_id: update_http
+
+update:
+  - platform: http_request
+    id: online_update
+    internal: true
+    http_request_id: update_http
+    ota_id: online_ota
+    # Replaced at start by the list that the owner has chosen.
+    source: https://isentinel.github.io/ukraine-status-panel/firmware/stable/manifest.json
+    update_interval: 12h
+

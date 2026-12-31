@@ -1,0 +1,5 @@
+  # List of new versions: 0 = stable, 1 = beta, -1 = the owner has not chosen.
+  - id: update_channel
+    type: int
+    restore_value: true
+    initial_value: '-1'
