@@ -19,7 +19,8 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "firmware/ukraine-status-panel-features-preview-0.115.483-dev.yaml"
 SOURCES = ("include/usp_ai_direct_view.h", "include/usp_map_legend.h",
-           "include/usp_power_fact.h", "include/usp_power_phases.h")
+           "include/usp_power_fact.h", "include/usp_power_silence.h",
+           "include/usp_power_phases.h")
 
 
 def find_arduinojson() -> Path:

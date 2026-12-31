@@ -8,7 +8,9 @@
 
 namespace usp_mains_state {
 
-enum class State : uint8_t { UNKNOWN = 0, ON = 1, OFF = 2 };
+// LIKELY_OFF is never read from a meter: usp_power_fact sets it while the
+// meter is silent, and the meter's own answer later confirms or removes it.
+enum class State : uint8_t { UNKNOWN = 0, ON = 1, OFF = 2, LIKELY_OFF = 3 };
 
 // Between the two limits the reading proves nothing, so it stays UNKNOWN.
 constexpr float ON_FROM_VOLTS = 100.0f;

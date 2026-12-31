@@ -6,7 +6,8 @@
 //
 // The meter is fed from the mains, so in a power cut it goes silent instead
 // of reporting zero volts. When it is back it says when it was switched on;
-// CutFinder then turns the silence before that moment into a power cut.
+// CutFinder then turns the silence before that moment into a power cut. Until
+// then a silence is only "probably no power".
 
 #include <algorithm>
 #include <array>
@@ -54,17 +55,21 @@ constexpr uint32_t OLD_MAGIC = 0x46414354;
 struct Totals {
   int on{0};
   int off{0};
+  int likely{0};  // Part of "off" that is not confirmed yet.
   int unknown{0};
   int compared{0};   // Both the reading and a definite plan are known.
   int matched{0};    // ... and they agree.
+  int no_plan{0};    // Outage while no schedule was in force.
   int unplanned{0};  // No power although the schedule promised it.
 
   void add(const Totals &other) {
     this->on += other.on;
     this->off += other.off;
+    this->likely += other.likely;
     this->unknown += other.unknown;
     this->compared += other.compared;
     this->matched += other.matched;
+    this->no_plan += other.no_plan;
     this->unplanned += other.unplanned;
   }
 };
@@ -108,8 +113,7 @@ class Recorder {
   State at(uint32_t number, int slot) const {
     const Day *day = this->find(number);
     if (day == nullptr || slot < 0 || slot >= SLOTS) return State::UNKNOWN;
-    const int value = get_(day->fact, slot);
-    return value > 2 ? State::UNKNOWN : static_cast<State>(value);
+    return static_cast<State>(get_(day->fact, slot));
   }
   State at(int slot) const { return this->at(this->today_, slot); }
 
@@ -129,11 +133,12 @@ class Recorder {
 
   /**
    * Add one reading. An outage inside a step wins over "power is on", so
-   * a short outage stays visible. Returns true when the picture changed.
+   * a short outage stays visible; a guess gives way to both. Returns true
+   * when the picture changed.
    */
   bool record(uint32_t number, int minute, State state) {
     const int slot = minute / SLOT_MINUTES;
-    if (minute < 0 || slot >= SLOTS || state <= this->at(number, slot)) return false;
+    if (minute < 0 || slot >= SLOTS || weight_(state) <= weight_(this->at(number, slot))) return false;
     Day *day = this->open_(number);
     if (day == nullptr) return false;
     this->set_(*day, day->fact, slot, static_cast<int>(state));
@@ -142,13 +147,23 @@ class Recorder {
   }
 
   /** Mark a finished power cut; seconds of the local clock since 1970. */
-  bool record_cut(int64_t from, int64_t to) {
-    constexpr int STEP = SLOT_MINUTES * 60;
+  bool record_cut(int64_t from, int64_t to) { return this->record_span_(from, to, State::OFF); }
+
+  /** The meter is silent: probably a power cut, not confirmed yet. */
+  bool record_likely(int64_t from, int64_t to) {
+    return this->record_span_(from, to, State::LIKELY_OFF);
+  }
+
+  /** The meter has told about the silence, so no guess is needed any more. */
+  bool clear_likely() {
     bool changed = false;
-    const int64_t oldest = static_cast<int64_t>(this->today_) * SLOTS - (DAYS - 1) * SLOTS;
-    for (int64_t step = std::max(from / STEP, oldest); step <= to / STEP; ++step)
-      changed |= this->record(static_cast<uint32_t>(step / SLOTS),
-                              static_cast<int>(step % SLOTS) * SLOT_MINUTES, State::OFF);
+    for (Day &day : this->days_)
+      for (int slot = 0; slot < SLOTS; ++slot)
+        if (get_(day.fact, slot) == static_cast<int>(State::LIKELY_OFF)) {
+          this->set_(day, day.fact, slot, 0);
+          changed = true;
+        }
+    this->urgent_ |= changed;
     return changed;
   }
 
@@ -180,7 +195,7 @@ class Recorder {
   int64_t known_until() const {
     for (int back = 0; back < DAYS; ++back)
       for (int slot = SLOTS - 1; slot >= 0; --slot)
-        if (this->at(this->today_ - back, slot) != State::UNKNOWN)
+        if (weight_(this->at(this->today_ - back, slot)) > 1)
           return (static_cast<int64_t>(this->today_ - back) * SLOTS + slot + 1) *
                  SLOT_MINUTES * 60;
     return 0;
@@ -192,9 +207,13 @@ class Recorder {
     for (int slot = 0; slot < SLOTS && slot * SLOT_MINUTES < until; ++slot) {
       const State state = this->at(number, slot);
       const Plan plan = this->plan_at(number, slot);
-      const bool off = state == State::OFF;
+      const bool off = state == State::OFF || state == State::LIKELY_OFF;
+      if (state == State::LIKELY_OFF) sum.likely += SLOT_MINUTES;
       (state == State::ON ? sum.on : off ? sum.off : sum.unknown) += SLOT_MINUTES;
-      if (state == State::UNKNOWN || (plan != Plan::ON && plan != Plan::OFF)) continue;
+      // A guess counts as hours without power, but not against the schedule.
+      if (state == State::UNKNOWN || state == State::LIKELY_OFF) continue;
+      if (off && plan == Plan::UNKNOWN) sum.no_plan += SLOT_MINUTES;
+      if (plan != Plan::ON && plan != Plan::OFF) continue;
       sum.compared += SLOT_MINUTES;
       if (off == (plan == Plan::OFF)) sum.matched += SLOT_MINUTES;
       else if (off) sum.unplanned += SLOT_MINUTES;
@@ -238,6 +257,21 @@ class Recorder {
  private:
   static int get_(const Steps &steps, int slot) {
     return (steps[slot / 4] >> (slot % 4 * 2)) & 3;
+  }
+
+  /** Which answer wins inside one step: nothing, a guess, on, off. */
+  static int weight_(State state) {
+    return state == State::OFF ? 3 : state == State::ON ? 2 : state == State::LIKELY_OFF ? 1 : 0;
+  }
+
+  bool record_span_(int64_t from, int64_t to, State state) {
+    constexpr int STEP = SLOT_MINUTES * 60;
+    bool changed = false;
+    const int64_t oldest = static_cast<int64_t>(this->today_) * SLOTS - (DAYS - 1) * SLOTS;
+    for (int64_t step = std::max(from / STEP, oldest); step <= to / STEP; ++step)
+      changed |= this->record(static_cast<uint32_t>(step / SLOTS),
+                              static_cast<int>(step % SLOTS) * SLOT_MINUTES, state);
+    return changed;
   }
 
   void set_(Day &day, Steps &steps, int slot, int value) {
@@ -291,19 +325,26 @@ class CutFinder {
    * now         - time of this reading.
    * known_until - end of the last reading saved before the panel restarted
    *               (0 = none); used only until the first reading with power.
-   * powered_at  - when power switched the meter on, 0 = other or unknown.
+   * powered_at  - when power switched the meter on, 0 = it did not restart
+   *               or restarted for another reason.
+   * asked       - false while the meter has not said yet when it started; the
+   *               question then stays open for the next reading.
    * Without an earlier reading the start of the cut is unknown, so nothing
    * is reported.
    */
-  Cut observe(State state, uint32_t now, uint32_t known_until, uint32_t powered_at) {
+  Cut observe(State state, uint32_t now, uint32_t known_until, uint32_t powered_at,
+              bool asked = true) {
     if (this->last_on_ == 0) this->last_on_ = std::min(known_until, now);
-    if (state != State::ON) return {};
+    if (state != State::ON || !asked) return {};
     Cut cut;
     if (this->last_on_ != 0 && powered_at > this->last_on_ && powered_at <= now)
       cut = {this->last_on_, powered_at};
     this->last_on_ = now;
     return cut;
   }
+
+  /** Time of the last reading with power, 0 = none. */
+  uint32_t last_on() const { return this->last_on_; }
 
  private:
   uint32_t last_on_{0};
@@ -319,20 +360,23 @@ inline Recorder &recorder() {
   return instance;
 }
 
+/** A mark before hours that contain an unconfirmed guess. */
+inline const char *about(const Totals &sum) { return sum.likely > 0 ? "~" : ""; }
+
 /** One line under the bars, for example "Факт: є 14:20 · нема 2:10". */
 inline std::string summary(const Totals &totals, unsigned language) {
   static constexpr const char *const NONE[] = {
       "Факт: немає даних Shelly", "Факт: нет данных Shelly",
       "Actual: no Shelly data"};
   static constexpr const char *const FORMAT[] = {
-      "Факт: є %d:%02d · нема %d:%02d · без даних %d:%02d",
-      "Факт: есть %d:%02d · нет %d:%02d · без данных %d:%02d",
-      "Actual: on %d:%02d · off %d:%02d · no data %d:%02d"};
+      "Факт: є %d:%02d · нема %s%d:%02d · без даних %d:%02d",
+      "Факт: есть %d:%02d · нет %s%d:%02d · без данных %d:%02d",
+      "Actual: on %d:%02d · off %s%d:%02d · no data %d:%02d"};
   const unsigned lang = language < 3 ? language : 0;
   if (totals.on + totals.off == 0) return NONE[lang];
   char text[112];
   std::snprintf(text, sizeof(text), FORMAT[lang], totals.on / 60,
-                totals.on % 60, totals.off / 60, totals.off % 60,
+                totals.on % 60, about(totals), totals.off / 60, totals.off % 60,
                 totals.unknown / 60, totals.unknown % 60);
   return text;
 }
@@ -373,24 +417,25 @@ inline std::string match(const Totals &sum, unsigned lang) {
 inline std::string day_line(const Totals &sum, unsigned language) {
   static constexpr const char *const NONE[] = {"немає даних", "нет данных", "no data"};
   static constexpr const char *const FORMAT[] = {
-      "нема %d:%02d · ", "нет %d:%02d · ", "off %d:%02d · "};
+      "нема %s%d:%02d · ", "нет %s%d:%02d · ", "off %s%d:%02d · "};
   const unsigned lang = language < 3 ? language : 0;
   if (sum.on + sum.off == 0) return NONE[lang];
   char text[40];
-  std::snprintf(text, sizeof(text), FORMAT[lang], sum.off / 60, sum.off % 60);
+  std::snprintf(text, sizeof(text), FORMAT[lang], about(sum), sum.off / 60, sum.off % 60);
   return text + match(sum, lang);
 }
 
 /** The line under the rows: all days together. */
 inline std::string week_line(const Totals &sum, unsigned language) {
   static constexpr const char *const FORMAT[] = {
-      "Разом: без світла %d:%02d · поза графіком %d:%02d · без даних %d:%02d · ",
-      "Всего: без света %d:%02d · вне графика %d:%02d · без данных %d:%02d · ",
-      "Total: off %d:%02d · unplanned %d:%02d · no data %d:%02d · "};
+      "Разом: без світла %s%d:%02d · поза графіком %d:%02d · без графіка %d:%02d · без даних %d:%02d · ",
+      "Всего: без света %s%d:%02d · вне графика %d:%02d · без графика %d:%02d · без данных %d:%02d · ",
+      "Total: off %s%d:%02d · unplanned %d:%02d · no schedule %d:%02d · no data %d:%02d · "};
   const unsigned lang = language < 3 ? language : 0;
-  char text[160];
-  std::snprintf(text, sizeof(text), FORMAT[lang], sum.off / 60, sum.off % 60,
-                sum.unplanned / 60, sum.unplanned % 60, sum.unknown / 60, sum.unknown % 60);
+  char text[200];
+  std::snprintf(text, sizeof(text), FORMAT[lang], about(sum), sum.off / 60, sum.off % 60,
+                sum.unplanned / 60, sum.unplanned % 60,
+                sum.no_plan / 60, sum.no_plan % 60, sum.unknown / 60, sum.unknown % 60);
   return text + match(sum, lang);
 }
 

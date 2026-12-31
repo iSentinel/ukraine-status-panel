@@ -48,6 +48,7 @@ esphome:
     - include/usp_ai_direct_view.h
     - include/usp_mains_state.h
     - include/usp_power_fact.h
+    - include/usp_power_silence.h
     - include/usp_power_phases.h
     - include/usp_map_legend.h
     - include/usp_status_draw.h
@@ -98,8 +99,6 @@ esphome:
     - include/usp_outage_ahead.h
     - include/usp_network_trial.h
     - include/usp_source_report.h
-    - include/usp_spotify_next.h
-    - include/usp_spotify_skip.h
     - include/usp_stripe_composer.h
     - include/usp_stripe_bandwidth_probe.h
     - include/usp_wifi_icon.h
@@ -16665,7 +16664,8 @@ script:
           const auto cut = usp_power_fact::cut_finder().observe(
               state, clock, known_until == 0 ? 0 : static_cast<uint32_t>(known_until - offset),
               shelly.started_by_power ? static_cast<uint32_t>(clock -
-                  (static_cast<int64_t>(millis_64()) - shelly.started_ms) / 1000) : 0);
+                  (static_cast<int64_t>(millis_64()) - shelly.started_ms) / 1000) : 0,
+              shelly.started_ms != 0);
           if (cut.to != 0) {
             ESP_LOGI("usp.power", "Power cut found, %u min", static_cast<unsigned>((cut.to - cut.from) / 60));
             id(history_store).record_mains_cut(cut.from, cut.to);
@@ -16675,6 +16675,15 @@ script:
           if (state != usp_mains_state::State::UNKNOWN)
             id(history_store).record_mains(state == usp_mains_state::State::ON);
           changed |= history.record(today, minute, state);
+          // Until the meter answers, a silence is "probably no power".
+          auto &watch = usp_power_silence::watch();
+          watch.observe(id(shelly_em_client).enabled() &&
+                  shelly.reason == usp_shelly_status465::Reason::NoResponse,
+              clock, usp_power_fact::cut_finder().last_on());
+          if (watch.likely_off())
+            changed |= history.record_likely(watch.since() + offset, local);
+          else if (state == usp_mains_state::State::ON && shelly.started_ms != 0)
+            changed |= history.clear_likely();
           const auto view = id(outage_client).power_view_frame();
           changed |= history.record_plan(minute, view.timeline,
               view.timeline.valid && view.fetch_ok && !view.stale && !view.timeline.confirmed);
@@ -16782,6 +16791,18 @@ script:
           if (reason != Reason::Ready) {
             status = usp_shelly_status465::caption(reason, id(ui_language));
             rows[0] = usp_shelly_status465::age(shelly.last_success_ms, millis_64(), id(ui_language));
+            const auto &watch = usp_power_silence::watch();
+            const auto now = id(panel_time).now();
+            if (reason == Reason::NoResponse && watch.likely_off() && now.is_valid()) {
+              const int minute = now.hour * 60 + now.minute;
+              const int64_t local = static_cast<int64_t>(usp_power_fact::day_number(
+                  now.year, now.month, now.day_of_month)) * 86400 + minute * 60 + now.second;
+              status = usp_power_silence::title(id(ui_language));
+              rows[0] = usp_power_silence::since_line(
+                  local - (now.timestamp - watch.since()), local, id(ui_language));
+              rows[1] = usp_power_silence::plan_line(
+                  usp_power_fact::recorder(), minute, id(ui_language));
+            }
           } else {
             const uint8_t index = id(shelly_mains_channel) < 3 ? id(shelly_mains_channel) : 0;
             const auto channel = shelly.channels[index];

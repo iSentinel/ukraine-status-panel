@@ -13,6 +13,7 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 - Old alert data is shown as unknown (grey regions, `--`), never as "no alert".
 - Shelly Pro 3EM: per-phase readings, actual power under the outage plan, and power cuts marked once the meter is back.
 - Seven days of outage statistics: plan and actual, hours without power, how well the schedule came true.
+- A silent meter shows "Power likely off", since when, and whether the schedule expected it.
 - The panel finds the meter again by its name when the router gives it another address.
 
 ## Open: needs hardware

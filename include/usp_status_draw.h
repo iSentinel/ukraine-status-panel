@@ -79,7 +79,8 @@ inline void draw_day(lv_layer_t *layer, int x, int y, int width, int height, Col
 
 inline uint32_t fact_color(usp_power_fact::State state) {
   using usp_power_fact::State;
-  return state == State::ON ? 0x1F8A4C : state == State::OFF ? 0xDC3545 : 0;
+  return state == State::ON ? 0x1F8A4C : state == State::OFF ? 0xDC3545
+         : state == State::LIKELY_OFF ? 0xFACC15 : 0;
 }
 
 inline uint32_t plan_color(usp_power_fact::Plan plan) {

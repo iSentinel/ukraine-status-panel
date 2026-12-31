@@ -9,6 +9,7 @@
 #include "include/usp_mains_state.h"
 #include "include/usp_map_legend.h"
 #include "include/usp_power_fact.h"
+#include "include/usp_power_silence.h"
 #include "include/usp_power_phases.h"
 
 static int checks = 0, failed = 0;
@@ -119,7 +120,7 @@ static void week() {
   CHECK(log.at(0) == State::OFF && log.at(5) == State::OFF && log.at(6) == State::UNKNOWN);
   sum = log.week(60);
   CHECK(sum.off == 60 + 60 + 30 && sum.unplanned == 30 && sum.unknown == 1440 - 300 + 30);
-  CHECK(week_line(sum, 1) == "Всего: без света 2:30 · вне графика 0:30 · без данных 19:30 · совпало 71 %");
+  CHECK(week_line(sum, 1) == "Всего: без света 2:30 · вне графика 0:30 · без графика 1:00 · без данных 19:30 · совпало 71 %");
   CHECK(day_line({}, 1) == "нет данных" && day_line({0, 5, 0, 0, 0, 0}, 2) == "off 0:05 · no schedule");
   // An outage or a new plan is written at once, "still on" every 15 minutes.
   Recorder quiet;
@@ -175,6 +176,55 @@ static void power_cut() {
   CHECK(day.at(11) == State::UNKNOWN && day.at(12) == State::OFF);
   CHECK(day.at(24) == State::OFF && day.at(25) == State::UNKNOWN);
   CHECK(day.known_until() == midnight + 125 * 60);
+}
+
+/** A silent meter is "probably no power" until the meter itself answers. */
+static void silence() {
+  using namespace usp_power_fact;
+  usp_power_silence::Watch watch;
+  watch.observe(true, 1000, 0);
+  CHECK(!watch.likely_off());  // Never seen: nothing to conclude from.
+  watch.observe(true, 1000, 990);
+  CHECK(!watch.likely_off());  // A short gap is ordinary Wi-Fi trouble.
+  watch.observe(true, 1170, 990);
+  CHECK(watch.likely_off() && watch.since() == 990);
+  watch.observe(false, 1180, 990);  // The home network itself is down.
+  CHECK(!watch.likely_off());
+  watch.observe(true, 990 + 2 * 86400, 990);  // Too long for a power cut.
+  CHECK(!watch.likely_off());
+
+  Recorder log;
+  const uint32_t today = day_number(2026, 12, 31);
+  const int64_t midnight = static_cast<int64_t>(today) * 86400;
+  log.roll(today);
+  log.record_plan(0, Timeline{true, 1, {{120, 180, 2}}}, false);
+  log.record(today, 0, State::ON);
+  CHECK(log.record_likely(midnight, midnight + 29 * 60));
+  CHECK(log.at(0) == State::ON && log.at(5) == State::LIKELY_OFF);  // A reading wins.
+  CHECK(log.known_until() == midnight + 5 * 60);  // A guess is not a reading.
+  auto sum = log.totals(30);
+  CHECK(sum.on == 5 && sum.likely == 25 && sum.off == 25 && sum.unplanned == 0);
+  // The meter answers: the real cut is marked, the rest of the guess goes.
+  CHECK(log.record_cut(midnight + 10 * 60, midnight + 14 * 60));
+  CHECK(log.clear_likely() && !log.clear_likely());
+  CHECK(log.at(2) == State::OFF && log.at(1) == State::UNKNOWN && log.at(5) == State::UNKNOWN);
+  sum = log.totals(30);
+  CHECK(sum.likely == 0 && sum.off == 5 && sum.unknown == 20);
+
+  using usp_power_silence::plan_line;
+  CHECK(plan_line(log, 60, 1) == "Вне графика: свет должен быть");
+  CHECK(plan_line(log, 125, 1) == "По графику: нет до 03:00");
+  CHECK(plan_line(Recorder{}, 60, 2) == "No schedule for this time");
+  CHECK(usp_power_silence::since_line(midnight + 190 * 60, midnight + 383 * 60, 1) ==
+        "Shelly молчит с 03:10 · 3:13");
+  CHECK(usp_power_silence::since_line(midnight - 60, midnight + 60, 2) ==
+        "Shelly silent since 30.12 23:59 · 0:02");
+  // The meter did not say when it started: ask again before deciding.
+  CutFinder finder;
+  finder.observe(State::ON, 1000, 0, 0);
+  CHECK(finder.observe(State::ON, 5000, 0, 0, false).to == 0 && finder.last_on() == 1000);
+  const auto cut = finder.observe(State::ON, 5010, 0, 4900);
+  CHECK(cut.from == 1000 && cut.to == 4900);
 }
 
 static void phases() {
@@ -281,6 +331,7 @@ int main() {
   fact();
   week();
   power_cut();
+  silence();
   phases();
   legend();
   svitlobot();

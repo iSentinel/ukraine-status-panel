@@ -534,7 +534,8 @@ void ShellyPro3EmClient::find_meter_(const Request &request) {
  */
 void ShellyPro3EmClient::read_start_(const Request &request, Snapshot *next) {
   const Snapshot previous = this->snapshot();
-  if (previous.complete) {
+  // A question without an answer is asked again with the next reading.
+  if (previous.complete && previous.started_ms != 0) {
     next->started_by_power = previous.started_by_power;
     next->started_ms = previous.started_ms;
     return;

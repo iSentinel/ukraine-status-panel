@@ -71,6 +71,10 @@ SERIAL_NEW = "  baud_rate: 115200\n"
 SVITLO_LINE = ("          id(svitlobot_client).observe_power("
                "state == usp_mains_state::State::ON);\n")
 
+# These two headers read Spotify answers, and that component is not included.
+SPOTIFY_HEADERS = ("    - include/usp_spotify_next.h\n"
+                   "    - include/usp_spotify_skip.h\n")
+
 EXTRA_FORBIDDEN = ("svitlobot_client", "web_group_", "usp_webui_qr",
                    "settings_web_qr", "qrcode:", "\nweb_server:\n",
                    "usp_web_auth", "usp_secret_text")
@@ -120,6 +124,7 @@ def strip_private_features(base: ModuleType, text: str) -> str:
     """Remove links from shared code to features the public image lacks."""
     text = base.replace_once(
         text, base.SPOTIFY_STAGE4_NAV_CLEANUP, "", "Spotify windows")
+    text = base.replace_once(text, SPOTIFY_HEADERS, "", "Spotify headers")
     text = base.replace_once(text, SVITLO_LINE, "", "SvitloBot power state")
     text = base.replace_once(text, AI_LIST_OLD, AI_LIST_NEW, "AI component")
     text = base.replace_once(
