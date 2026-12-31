@@ -66,7 +66,7 @@ flowchart LR
 
 ## Development status
 
-This repository is in **active hardware development**. The public tree is prepared from a cleaned project snapshot: local deployment addresses, secrets, private checkpoints, UART logs and build artifacts are intentionally excluded.
+This repository is in **active hardware development**. `main` holds the published source of 0.115.407-dev; newer work (0.115.483-dev) is on the branch [`firmware/0.115.483-next`](https://github.com/iSentinel/ukraine-status-panel/tree/firmware/0.115.483-next), see the [Roadmap](ROADMAP.md). The public tree is prepared from a cleaned project snapshot: local deployment addresses, secrets, private checkpoints, UART logs and build artifacts are intentionally excluded.
 
 Release policy is fail-closed:
 
