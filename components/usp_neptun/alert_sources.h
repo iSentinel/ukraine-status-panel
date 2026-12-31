@@ -50,16 +50,19 @@ class SirenRest {
 using RegionLevels = std::array<uint8_t, REGION_ALERT_COUNT>;
 
 /// Keeps known alerts for a minute after the list comes from another service:
-/// that one may simply learn of the same alert a little later.
+/// that one may simply learn of the same alert a little later. After a longer
+/// break the known alerts are too old to be shown again.
 class ServerChange {
  public:
   static constexpr uint32_t HOLD_MS = 60000;
+  static constexpr uint32_t OLD_MS = 120000;
 
   /// Call with every good list. Raises `levels` while the hold lasts.
   void apply(ListServer server, RegionLevels &levels, uint32_t &whole,
              uint32_t now) {
     if (server != this->server_) {
-      this->holding_ = this->server_ != ListServer::NONE;
+      this->holding_ = this->server_ != ListServer::NONE &&
+                       now - this->shown_ms_ < OLD_MS;
       this->since_ = now;
       this->held_ = this->shown_;
       this->held_whole_ = this->shown_whole_;
@@ -67,6 +70,7 @@ class ServerChange {
     }
     if (this->holding_ && now - this->since_ >= HOLD_MS) this->holding_ = false;
     if (this->holding_) this->raise_(levels, whole);
+    this->shown_ms_ = now;
     this->shown_ = levels;
     this->shown_whole_ = whole;
   }
@@ -85,6 +89,7 @@ class ServerChange {
   ListServer server_{ListServer::NONE};
   bool holding_{false};
   uint32_t since_{0};
+  uint32_t shown_ms_{0};  // Time of the last good list.
   RegionLevels held_{}, shown_{};
   uint32_t held_whole_{0}, shown_whole_{0};
 };

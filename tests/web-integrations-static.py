@@ -36,7 +36,7 @@ def main() -> int:
     require("apply_network_ip_profile" in boot, "static-IP boot restore path missing")
 
     for token in (
-        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"]',
+        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"]',
         'const KYIV_GROUP_API = "https://getnubergroupproxy.onrender.com"',
         "usp-active-tab", "Outage Group Code", "TAB_INTRO", "allowEmpty",
         "Starlink GPS Status",

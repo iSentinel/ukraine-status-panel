@@ -99,7 +99,7 @@ def main() -> int:
         require(token in source, f"optional SHT4x behavior missing: {token}")
 
     for token in (
-        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"]',
+        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"]',
         '["Hardware","hardware"]',
         'hardware:"SHT41/SHT45 (I²C 0x44) и буззер',
         '["SHT4x Status","Стан SHT41/SHT45","Состояние SHT41/SHT45"]',

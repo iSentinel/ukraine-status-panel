@@ -169,6 +169,13 @@ void server_changes() {
   change.apply(ListServer::NEPTUN, other, other_whole, 121000);
   assert(other[5] == 0);
 
+  // After a long break the known alerts are too old to come back.
+  other[5] = 2;
+  change.apply(ListServer::NEPTUN, other, other_whole, 141000);
+  other = {};
+  change.apply(ListServer::SIREN, other, other_whole, 141000 + 120000);
+  assert(other[5] == 0);
+
   SirenRest rest;
   assert(rest.ready(0));
   rest.failed(0xFFFFFF00U);
