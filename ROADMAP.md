@@ -15,6 +15,10 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 - Seven days of outage statistics: plan and actual, hours without power, how well the schedule came true.
 - A silent meter shows "Power likely off", since when, and whether the schedule expected it.
 - The panel finds the meter again by its name when the router gives it another address.
+- Alerts come from siren.pp.ua, with NEPTUN as the backup; for Kyiv the panel also asks Kyiv Digital.
+- A warning 30 and 10 minutes before a planned power cut.
+- A PC page with the readings of a computer from AIDA64.
+- A short "What is new" window, shown once after an update.
 
 ## Open: needs hardware
 
@@ -28,10 +32,14 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 
 - Rare flicker: the screen loses one frame while flash is being erased (91 ms instead of 46). The panel now writes less often. Running from PSRAM (`execute_from_psram`) removes it completely, but leaves too little free PSRAM; about 1 MB has to be freed first. Confirm whether the flicker is still noticeable.
 - Try the Wi-Fi trial, a static address and an alarm missed while the panel was off.
+- See the newest functions work for real: a Kyiv alert through the new services, the warning before a planned power cut, and AIDA64 data from a real computer.
 
 ## Open: needs a release
 
-- First USB installation on a clean panel, with documentation for new users.
+- First USB installation on a clean panel, with documentation for new users. The test kit is ready, the installation has not been done yet.
+- The first-install profile of 0.115.483 on the development branch does not compile yet: two Spotify headers have to be left out of it. The fix is ready but not published.
+- Move the GitHub release build from the 0.115.407 profile to 0.115.483 and ESPHome 2026.12.2, then test the exact file that GitHub builds.
+- Decide whether the city is chosen on the screen. Without the web interface the weather city stays Kyiv.
 - Tagged releases with immutable firmware hashes and release notes.
 
 ## Postponed

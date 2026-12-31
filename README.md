@@ -45,7 +45,7 @@ Reference target:
 
 ## Main screens
 
-`Overview` · `Map` · `Weather` · `Power` · `History` · `Spotify` · `Clock` · `Settings`
+`Overview` · `Map` · `Weather` · `Power` · `History` · `Spotify` · `Clock` · `Settings` · `PC` ([AIDA64](docs/AIDA64_RU.md), guide in Russian)
 
 The interface is designed for direct touch use on the 1024×600 panel. Full-screen map/weather modes, localized labels and persistent top-level status indicators are part of the firmware rather than a remote browser dashboard.
 
@@ -90,7 +90,7 @@ cd ukraine-status-panel
 cp secrets.example.yaml secrets.yaml
 ```
 
-Validate with ESPHome 2026.10.1:
+Validate with ESPHome 2026.10.2:
 
 ```bash
 esphome config firmware/ukraine-status-panel-public-first-flash.yaml
