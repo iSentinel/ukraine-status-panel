@@ -35,12 +35,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Skip when the installer site owns GitHub Pages
         id: owner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The installer is published only after hardware acceptance.
           published=$(python3 -c 'import json; print(json.load(open("web-installer/release-status.json")).get("public_first_flash_hardware_validated") is True)')
+          # publish-update.yml puts this page and the firmware on one site.
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq length)
+          if [ "$releases" != "0" ]; then published=True; fi
           echo "installer=$published" >> "$GITHUB_OUTPUT"
           if [ "$published" = "True" ]; then
-            echo "::notice::The installer site includes this page. Run 'Publish ESP Web Tools' instead."
+            echo "::notice::The installer site includes this page. Run 'Publish public firmware' instead."
           fi
       - name: Stage the return page
         if: steps.owner.outputs.installer != 'True'

@@ -1,0 +1,154 @@
+name: Publish public firmware
+
+# Builds the public firmware, signs it, and publishes it for the browser
+# installer and for updates over Wi-Fi:
+# https://isentinel.github.io/ukraine-status-panel/
+#
+# Started only by hand (Actions - Publish public firmware - Run workflow).
+# The version comes from PUBLIC_VERSION in generate-public-first-flash-483.py:
+# "0.115.483-beta.1" goes to the beta list, "0.115.483" to the stable one.
+# Without "publish" the files are only built and kept as an artifact.
+#
+# Needs the repository secret USP_UPDATE_SIGNING_KEY (see docs/UPDATES_RU.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Branch or commit with the firmware
+        type: string
+        default: firmware/0.115.483-next
+      publish:
+        description: Publish after the build
+        type: boolean
+        default: false
+      tested_on_panel:
+        description: This version was tested on a real panel (needed for a stable release)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-firmware
+  cancel-in-progress: false
+
+env:
+  PROFILE: ukraine-status-panel-public-first-flash-0.115.483-dev.yaml
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.files.outputs.version }}
+      commit: ${{ steps.files.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install ESPHome
+        run: python -m pip install --require-hashes -r requirements-public.lock
+      - name: Check the public profile
+        run: |
+          python tests/online-update-native.py
+          python tests/public-update-files.py
+          bash scripts/secret-scan.sh
+      - name: Build the firmware
+        run: esphome compile "firmware/$PROFILE"
+      - name: Sign the firmware
+        id: files
+        env:
+          SIGNING_KEY: ${{ secrets.USP_UPDATE_SIGNING_KEY }}
+        run: |
+          test -n "$SIGNING_KEY" || { echo "::error::Secret USP_UPDATE_SIGNING_KEY is missing"; exit 1; }
+          key="$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$SIGNING_KEY" > "$key")
+          build="$(dirname "$(find firmware/.esphome -name firmware.ota.bin -print -quit)")"
+          python scripts/sign-public-image.py "$build" "$key" dist
+          (cd dist && sha256sum usp-*.bin manifest.json > SHA256SUMS)
+          echo "version=$(python -c 'import json; print(json.load(open("dist/manifest.json"))["version"])')" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: public-firmware
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: public-firmware
+          path: dist
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          TESTED: ${{ inputs.tested_on_panel }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          if [[ "$VERSION" == *-* ]]; then
+            kind=(--prerelease --latest=false)
+            notes="Beta version. It may have faults."
+            [[ "$TESTED" == true ]] || notes="$notes Not yet tested on a real panel."
+          else
+            [[ "$TESTED" == true ]] || { echo "::error::Test a stable release on a panel first"; exit 1; }
+            kind=(--latest)
+            notes="Stable version."
+          fi
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" \
+            --target "$COMMIT" --title "v$VERSION" --notes "$notes" "${kind[@]}"
+
+  site:
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - name: Collect the newest beta and the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --break-system-packages loguru
+          list="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName,isPrerelease)"
+          options=()
+          for kind in beta stable; do
+            want=$([[ $kind == beta ]] && echo true || echo false)
+            tag="$(jq -r --argjson want "$want" '[.[] | select(.isPrerelease == $want)][0].tagName // empty' <<< "$list")"
+            [[ -n "$tag" ]] || continue
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$kind"
+            (cd "$kind" && sha256sum -c SHA256SUMS)
+            options+=("--$kind" "$kind")
+          done
+          python3 scripts/build-update-site.py _site "${options[@]}"
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: _site
+      - name: Publish the site
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
