@@ -36,8 +36,7 @@ Ukraine Status Panel is under active development for the Waveshare ESP32-S3-Touc
 
 ## Open: needs a release
 
-- First USB installation on a clean panel, with documentation for new users. The test kit is ready, the installation has not been done yet.
-- The first-install profile of 0.115.483 on the development branch does not compile yet: two Spotify headers have to be left out of it. The fix is ready but not published.
+- First USB installation on a clean panel, with documentation for new users. The test kit is ready, but its image is older than the newest functions; the installation has not been done yet.
 - Move the GitHub release build from the 0.115.407 profile to 0.115.483 and ESPHome 2026.12.2, then test the exact file that GitHub builds.
 - Decide whether the city is chosen on the screen. Without the web interface the weather city stays Kyiv.
 - Tagged releases with immutable firmware hashes and release notes.
