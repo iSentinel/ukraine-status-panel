@@ -1,5 +1,6 @@
 #include "official_alerts_client.h"
 
+#include "answer_age.h"
 #include "gzip_frame.h"
 #include "neptun_freshness_policy.h"
 #include "siren_alert_reader.h"
@@ -59,7 +60,8 @@ struct Answer {
   PsramBlock<uint8_t> body;
   size_t size{0};
   bool gzip{false};
-  int age_s{0};
+  int age_s{0};     // age of the list, as siren.pp.ua reports it
+  AnswerAge age{};  // age of the copy, from the usual headers
   std::string etag;
 
   bool add(const void *data, size_t length) {
@@ -73,6 +75,7 @@ struct Answer {
     using usp_http_retry_after::ascii_iequal;
     if (ascii_iequal(key, "Content-Encoding")) this->gzip = ascii_iequal(value, "gzip");
     if (ascii_iequal(key, "X-Snapshot-Age")) this->age_s = std::atoi(value);
+    this->age.header(key, value);
     if (ascii_iequal(key, "ETag")) this->etag = value;
   }
 };
@@ -208,11 +211,13 @@ FetchEnd OfficialAlertsClient::fetch_kyiv(int *level) {
   Answer answer(4096);
   const int status = perform(this->kyiv_client_, &answer);
   JsonDocument doc;
-  const bool parsed = status == 200 &&
+  // An old "no alert" from a cache must not count as an answer.
+  const int age = answer.age.seconds(threat_now_epoch());
+  const bool parsed = status == 200 && fresh_answer(age, MAX_SNAPSHOT_AGE_S) &&
       !deserializeJson(doc, answer.body.data, answer.size);
   const int found = parsed ? read_kyiv_level(doc) : KyivCity::NO_ANSWER;
   if (found == KyivCity::NO_ANSWER) {
-    ESP_LOGW(TAG, "Kyiv Digital: no usable answer, status=%d", status);
+    ESP_LOGW(TAG, "Kyiv Digital: no usable answer, status=%d age=%d", status, age);
     return FetchEnd::FAILED;
   }
   *level = found;

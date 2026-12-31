@@ -196,7 +196,7 @@ Spotify разрывает связь между окном входа и стр
   отдыхает две минуты. При смене службы известная тревога держится ещё минуту:
   новая служба могла просто узнать о ней позже.
 - Когда выбран город Киев, панель спрашивает ещё «Київ Цифровий». Тревога
-  любой из двух служб считается тревогой.
+  любой из двух служб считается тревогой. Ответ старше минуты не учитывается.
 - Точки угроз на карте по-прежнему даёт только NEPTUN.
 - Какая служба отвечает сейчас, видно в строке «Источники данных».
 
@@ -246,6 +246,7 @@ python tests/own-alert-native.py
 python tests/outage-ahead-native.py
 python tests/panel-notices-native.py
 python tests/alert-sources-native.py
+python tests/alert-snapshot-native.py
 python tests/aida64-native.py
 python tests/alarm-schedule-native.py
 python tests/network-trial-native.py

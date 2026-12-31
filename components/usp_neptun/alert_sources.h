@@ -15,7 +15,8 @@
 namespace esphome::usp_neptun {
 
 /// The service that gave the list of the regions.
-enum class ListServer : uint8_t { NONE = 0, SIREN = 1, NEPTUN = 2 };
+/// KYIV: no list at all, only the city of Kyiv is known.
+enum class ListServer : uint8_t { NONE = 0, SIREN = 1, NEPTUN = 2, KYIV = 3 };
 
 /// How one request ended.
 enum class FetchEnd : uint8_t { OK, FAILED, BUSY };
@@ -23,7 +24,8 @@ enum class FetchEnd : uint8_t { OK, FAILED, BUSY };
 /// Name for the log and the status page.
 constexpr const char *server_name(ListServer server) {
   return server == ListServer::SIREN ? "siren.pp.ua"
-       : server == ListServer::NEPTUN ? "NEPTUN" : "none";
+       : server == ListServer::NEPTUN ? "NEPTUN"
+       : server == ListServer::KYIV ? "Kyiv Digital" : "none";
 }
 
 /// Gives siren.pp.ua a rest of two minutes after a failed request.

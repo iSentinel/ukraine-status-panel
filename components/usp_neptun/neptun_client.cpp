@@ -422,13 +422,14 @@ void NeptunClient::store_kyiv_(int level, bool direct, bool list_ok,
                                Snapshot *snapshot) {
   const size_t kyiv = static_cast<size_t>(region_alert_index(KYIV_REGION));
   const bool list_old = !snapshot->alerts_valid ||
-      millis() - snapshot->alert_list_ms > this->stale_after_ms_;
+      millis() - snapshot->alert_list_ms >= this->stale_after_ms_;
   if (!list_ok && direct && list_old) {
     // Only Kyiv is known: every other region is "no data", not "no alert".
     snapshot->alert_levels.fill(0);
     snapshot->alert_whole_regions = 0;
     snapshot->alert_entries = 0;
     snapshot->alert_unknown_regions = 1;
+    snapshot->alert_server = ListServer::KYIV;
     snapshot->alerts_valid = true;
     snapshot->alerts_received_ms = millis();
   }

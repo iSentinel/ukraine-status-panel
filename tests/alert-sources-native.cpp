@@ -1,5 +1,6 @@
 // Tests of the alert services: see alert-sources-native.py.
 #include "alert_sources.h"
+#include "answer_age.h"
 #include "gzip_frame.h"
 #include "siren_alert_reader.h"
 
@@ -174,6 +175,37 @@ void server_changes() {
   assert(!rest.ready(0xFFFFFF00U + 119999U) && rest.ready(0xFFFFFF00U + 120000U));
 }
 
+/// Age that the panel sees; the third text is the header Last-Modified.
+int age(const char *age, const char *date, const char *modified, int64_t now) {
+  AnswerAge answer;
+  if (age != nullptr) answer.header("age", age);
+  if (date != nullptr) answer.header("Date", date);
+  if (modified != nullptr) answer.header("last-modified", modified);
+  return answer.seconds(now);
+}
+
+void stale_answers() {
+  const char *const date = "Thu, 31 Dec 2026 04:55:10 GMT";
+  const char *const before = "Thu, 31 Dec 2026 04:55:05 GMT";
+  const int64_t now = 1798692910;
+  assert(http_date(date) == now);
+  assert(http_date("Thu, 29 Feb 2024 00:00:00 GMT") == 1709164800);
+  assert(http_date("Fri, 01 Jan 2027 00:00:00 GMT") == 1798761600);
+  assert(http_date("Thu, 31 Xyz 2026 04:55:10 GMT") == 0 && http_date("5") == 0);
+  // The headers that Kyiv Digital really sent.
+  assert(age("4", date, before, now) == 5 && fresh_answer(5, 60));
+  // Status 200 with an old copy: each header alone gives it away.
+  assert(!fresh_answer(age("61", date, nullptr, now), 60));
+  assert(!fresh_answer(age("0", date, "Thu, 31 Dec 2026 04:50:00 GMT", now), 60));
+  // The date is frozen together with the copy: the panel's clock shows it.
+  assert(!fresh_answer(age("0", date, before, now + 600), 60));
+  // Without a clock the date of the answer is used.
+  assert(age(nullptr, date, before, 0) == 5);
+  // No header about the age: nothing proves that the answer is fresh.
+  assert(!fresh_answer(age(nullptr, date, nullptr, now), 60));
+  assert(!fresh_answer(age("soon", nullptr, nullptr, now), 60));
+}
+
 void damaged_gzip() {
   const uint8_t broken[20] = {0x1F, 0x8B, 8, 0xE0};
   assert(!gzip_frame(broken, sizeof(broken)).valid);
@@ -192,6 +224,7 @@ int main(int argc, char **argv) {
   kyiv_answers();
   kyiv_joined();
   server_changes();
+  stale_answers();
   damaged_gzip();
   std::puts("ALERT_SOURCES_NATIVE=PASS recorded lists kyiv change gzip");
 }

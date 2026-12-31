@@ -34,6 +34,7 @@ def main() -> None:
             ["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
              "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
              "-isystem", library, "-I", str(ROOT / "components/usp_neptun"),
+             "-I", str(ROOT / "include"),
              str(ROOT / "tests/alert-sources-native.cpp"),
              str(ROOT / "components/usp_neptun/neptun_alert_parser.cpp"),
              "-lz", "-o", str(binary)],

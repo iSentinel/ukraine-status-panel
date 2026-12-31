@@ -638,6 +638,7 @@ run review433-readiness463-native.py
 run review433-expanded461-native.py
 run alert-source-policy-native.py
 run alert-sources-native.py
+run alert-snapshot-native.py
 run panel-notices-native.py
 run aida64-native.py
 run first-stage481-native.py
