@@ -24,6 +24,7 @@ namespace esphome::usp_neptun {
 static const char *const TAG = "usp.neptun";
 static constexpr char THREATS_URL[] = "https://neptun.in.ua/api/v1/threats";
 static constexpr char ALERTS_URL[] = "https://neptun.in.ua/api/v1/alerts";
+static constexpr uint16_t KYIV_REGION = 31;
 static constexpr char USER_AGENT[] =
     "UkraineStatusPanel/" ESPHOME_PROJECT_VERSION;
 
@@ -136,7 +137,7 @@ void NeptunClient::loop() {
 void NeptunClient::dump_config() {
   ESP_LOGCONFIG(TAG, "NEPTUN Threat Summary");
   ESP_LOGCONFIG(TAG, "  Threat endpoint: %s", THREATS_URL);
-  ESP_LOGCONFIG(TAG, "  Alert endpoint: %s", ALERTS_URL);
+  ESP_LOGCONFIG(TAG, "  Alert endpoint: siren.pp.ua, backup %s", ALERTS_URL);
   ESP_LOGCONFIG(TAG, "  Active refresh: %lu ms",
                 static_cast<unsigned long>(this->refresh_interval_ms_));
   ESP_LOGCONFIG(TAG, "  Idle refresh: %lu ms",
@@ -166,6 +167,7 @@ void NeptunClient::worker_entry(void *argument) {
   auto *client = static_cast<NeptunClient *>(argument);
   client->worker_loop();
   client->reset_http_client_();
+  client->official_alerts_.close();
   vTaskDeleteWithCaps(nullptr);
 }
 
@@ -175,7 +177,8 @@ void NeptunClient::worker_loop() {
     const bool manual_pending =
         this->refresh_requested_.load(std::memory_order_acquire);
     const bool due = time_reached(now, this->next_refresh_ms_);
-    if ((manual_pending || due) && this->retry_after_gate_.ready(now)) {
+    // A pause that NEPTUN asked for does not stop the other services.
+    if (manual_pending || due) {
       bool manual = false;
       if (manual_pending) {
         manual = this->refresh_requested_.exchange(
@@ -347,16 +350,13 @@ bool NeptunClient::fetch_threats_(Snapshot *snapshot) {
   return true;
 }
 
-bool NeptunClient::fetch_alerts_(Snapshot *snapshot) {
+FetchEnd NeptunClient::fetch_neptun_alerts_(AlertScanResult *list) {
+  if (!this->retry_after_gate_.ready(millis())) return FetchEnd::FAILED;
   usp_network::HttpsTransaction network_tx(
       "neptun.alerts", usp_network::HttpsPriority::CRITICAL, GATE_WAIT_MS);
-  if (!network_tx.acquired()) {
-    this->https_gate_busy_during_request_ = true;
-    ESP_LOGW(TAG, "NEPTUN alerts skipped: HTTPS gate busy");
-    return false;
-  }
+  if (!network_tx.acquired()) return FetchEnd::BUSY;
   AlertScanner scanner;
-  if (!this->ensure_http_client_()) return false;
+  if (!this->ensure_http_client_()) return FetchEnd::FAILED;
   const auto result = perform_scan(this->http_client_, ALERTS_URL, &scanner);
   this->transport_connections_ += result.connected_events;
   if (result.status == 429) {
@@ -372,22 +372,97 @@ bool NeptunClient::fetch_alerts_(Snapshot *snapshot) {
              esp_err_to_name(result.error), result.status,
              static_cast<unsigned long>(alerts.bytes), YESNO(alerts.overflow),
              static_cast<unsigned long>(result.request_ms));
-    return false;
+    return FetchEnd::FAILED;
   }
+  *list = alerts;
+  return FetchEnd::OK;
+}
+
+FetchEnd NeptunClient::fetch_alert_list_(AlertScanResult *list,
+                                         ListServer *server) {
+  const bool siren_first = this->siren_rest_.ready(millis());
+  if (siren_first) {
+    *server = ListServer::SIREN;
+    const FetchEnd end = this->official_alerts_.fetch_regions(list);
+    if (end != FetchEnd::FAILED) return end;
+    this->siren_rest_.failed(millis());
+  }
+  *server = ListServer::NEPTUN;
+  const FetchEnd end = this->fetch_neptun_alerts_(list);
+  if (end != FetchEnd::FAILED || siren_first) return end;
+  // Both failed one after the other: do not wait for the end of the rest.
+  *server = ListServer::SIREN;
+  return this->official_alerts_.fetch_regions(list);
+}
+
+int NeptunClient::fetch_kyiv_level_() {
+  int level = KyivCity::NO_ANSWER;
+  return this->official_alerts_.fetch_kyiv(&level) == FetchEnd::OK
+             ? level : KyivCity::NO_ANSWER;
+}
+
+void NeptunClient::store_list_(const AlertScanResult &list, ListServer server,
+                               Snapshot *snapshot) {
+  if (server != this->server_change_.server())
+    ESP_LOGI(TAG, "Alert list now comes from %s", server_name(server));
+  snapshot->alert_levels = list.levels;
+  snapshot->alert_whole_regions = list.whole_regions;
+  this->server_change_.apply(server, snapshot->alert_levels,
+                             snapshot->alert_whole_regions, millis());
+  snapshot->alert_server = server;
   snapshot->alerts_valid = true;
-  snapshot->alerts_fetch_ok = true;
-  snapshot->alerts_received_ms = millis();
-  snapshot->alerts_body_bytes = alerts.bytes;
-  snapshot->alert_entries = alerts.entries;
-  snapshot->alert_unknown_regions = alerts.unknown_regions;
-  snapshot->alert_unknown_levels = alerts.unknown_levels;
-  snapshot->alert_levels = alerts.levels;
-  snapshot->alert_whole_regions = alerts.whole_regions;
-  ESP_LOGD(TAG, "NEPTUN alerts new_conn=%u conn_total=%lu request_ms=%lu entries=%u",
-           result.connected_events,
-           static_cast<unsigned long>(this->transport_connections_),
-           static_cast<unsigned long>(result.request_ms), alerts.entries);
-  return true;
+  snapshot->alerts_received_ms = snapshot->alert_list_ms = millis();
+  snapshot->alerts_body_bytes = list.bytes;
+  snapshot->alert_entries = list.entries;
+  snapshot->alert_unknown_regions = list.unknown_regions;
+  snapshot->alert_unknown_levels = list.unknown_levels;
+}
+
+void NeptunClient::store_kyiv_(int level, bool direct, bool list_ok,
+                               Snapshot *snapshot) {
+  const size_t kyiv = static_cast<size_t>(region_alert_index(KYIV_REGION));
+  const bool list_old = !snapshot->alerts_valid ||
+      millis() - snapshot->alert_list_ms >= this->stale_after_ms_;
+  if (!list_ok && direct && list_old) {
+    // Only Kyiv is known: every other region is "no data", not "no alert".
+    snapshot->alert_levels.fill(0);
+    snapshot->alert_whole_regions = 0;
+    snapshot->alert_entries = 0;
+    snapshot->alert_unknown_regions = 1;
+    snapshot->alert_server = ListServer::KYIV;
+    snapshot->alerts_valid = true;
+    snapshot->alerts_received_ms = millis();
+  }
+  if (list_ok || direct)
+    snapshot->alert_levels[kyiv] = static_cast<uint8_t>(std::max(level, 0));
+  snapshot->kyiv_confirmed = direct;
+}
+
+bool NeptunClient::fetch_alerts_(Snapshot *snapshot) {
+  AlertScanResult list;
+  ListServer server = ListServer::NONE;
+  const FetchEnd end = this->fetch_alert_list_(&list, &server);
+  if (end == FetchEnd::BUSY) {
+    this->https_gate_busy_during_request_ = true;
+    ESP_LOGW(TAG, "Alert list skipped: HTTPS gate busy");
+  }
+  const bool list_ok = end == FetchEnd::OK;
+  if (list_ok) this->store_list_(list, server, snapshot);
+  snapshot->kyiv_confirmed = false;
+  if (!this->kyiv_city_wanted_.load()) {
+    this->kyiv_city_.reset();
+  } else {
+    const size_t kyiv = static_cast<size_t>(region_alert_index(KYIV_REGION));
+    const int direct = this->fetch_kyiv_level_();
+    const int listed = list_ok ? snapshot->alert_levels[kyiv] : KyivCity::NO_ANSWER;
+    const bool answered = direct != KyivCity::NO_ANSWER;
+    this->store_kyiv_(this->kyiv_city_.join(direct, listed, millis()), answered,
+                      list_ok, snapshot);
+    snapshot->alerts_fetch_ok = list_ok || answered;
+    return snapshot->alerts_fetch_ok;
+  }
+  snapshot->alerts_fetch_ok = list_ok;
+  return list_ok;
 }
 
 void NeptunClient::schedule_success_() {
@@ -549,6 +624,11 @@ bool NeptunClient::alerts_stale() const {
 bool NeptunClient::alerts_last_fetch_ok() const {
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   return this->snapshot_.alerts_fetch_ok;
+}
+
+const char *NeptunClient::alerts_server() const {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  return server_name(this->snapshot_.alert_server);
 }
 
 uint8_t NeptunClient::region_alert_level(uint16_t region_id) const {

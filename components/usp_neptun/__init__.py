@@ -13,7 +13,7 @@ CONF_REFRESH_INTERVAL = "refresh_interval"
 CONF_STALE_AFTER = "stale_after"
 
 DEPENDENCIES = ["esp32"]
-AUTO_LOAD = ["network"]
+AUTO_LOAD = ["json", "network"]
 
 neptun_ns = cg.esphome_ns.namespace("usp_neptun")
 NeptunClient = neptun_ns.class_("NeptunClient", cg.Component)

@@ -33,6 +33,7 @@ esphome:
     - include/usp_design_alert_list.h
     - include/usp_design_night.h
     - include/usp_own_alert.h
+    - include/usp_whats_new.h
     - include/usp_theme.h
     - include/usp_theme_paint.h
     - include/usp_theme_apply.h
@@ -97,6 +98,7 @@ esphome:
     - include/usp_power_atomic_text457.h
     - include/usp_outage_next460.h
     - include/usp_outage_ahead.h
+    - include/usp_outage_warning.h
     - include/usp_network_trial.h
     - include/usp_source_report.h
     - include/usp_stripe_composer.h
@@ -373,7 +375,7 @@ interval:
           if (page == 7) page = 2;
           // AI Limits remains compiled but is not reachable by swipe.
           const uint8_t logical = page;
-          if (page == 13 || page == 4) page = 5;
+          if (page == 13 || page == 14 || page == 4) page = 5;
           const auto adjacent = usp_lcd_gesture::adjacent_page(page, action);
           const uint8_t next = adjacent == 4 ?
               usp_lcd_gesture::adjacent_page(4, action) :
@@ -389,6 +391,7 @@ interval:
   - interval: 1s
     then:
       - script.execute: own_alert_tick
+      - script.execute: outage_warning_tick
       - script.execute: refresh_lcd_fullscreen_context
       - script.execute: refresh_alarm_save_buttons
       - script.execute: refresh_wifi_icon
@@ -1030,6 +1033,7 @@ number:
 
 
 
+
   - platform: template
     id: web_outage_group_number
     name: "Outage Group"
@@ -1447,6 +1451,31 @@ globals:
 
   # The screen was off before the window opened, so turn it off again.
   - id: own_alert_woke_screen
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # Outages that are announced before they start:
+  # 0 none, 1 definite, 2 definite and possible.
+  - id: outage_warning_mode
+    type: uint8_t
+    restore_value: yes
+    initial_value: "1"
+
+  # Number of the last news that the owner has closed.
+  - id: whats_new_seen
+    type: uint16_t
+    restore_value: yes
+    initial_value: "0"
+
+  # The news window was opened since the start of the panel.
+  - id: whats_new_shown
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # The open window shows the news.
+  - id: whats_new_open
     type: bool
     restore_value: no
     initial_value: "false"
@@ -8673,6 +8702,7 @@ lvgl:
               text_font: usp_i18n_28
               text_color: 0xF8FAFC
 
+
           - button:
               id: settings_ai483_button
               hidden: true
@@ -12445,7 +12475,7 @@ script:
             id(panel_lvgl).invalidate_home_native_frame_cache();
           }
           const unsigned page = id(lcd_navigation_page);
-          const unsigned active_section = (page == 4 || page == 13) ? 5 : (page == 10 ? 2 : (page == 11 ? 9 : page));
+          const unsigned active_section = (page == 4 || page == 13 || page == 14) ? 5 : (page == 10 ? 2 : (page == 11 ? 9 : page));
           const unsigned pages[] = {0, 1, 2, 3, 12, 9, 5};
           for (unsigned index = 0; index < 7; ++index) {
             const unsigned label_index = index < 4 ? index : index + 1;
@@ -13013,17 +13043,44 @@ script:
           const std::string details = test ? std::string(own::test_text(lang)) :
               own::details(event, usp_alert_rows::kind(id(selected_threat_state), lang),
                            id(selected_threat_part), lang);
-          lv_label_set_text(id(own_alert_title), own::title(event, lang));
-          lv_label_set_text(id(own_alert_region), usp_map_touch::region_name(
-              id(ui_selected_region_id), lang));
+          id(whats_new_open) = false;  // an alert comes first
+          id(own_window_open).execute(
+              own::title(event, lang),
+              usp_map_touch::region_name(id(ui_selected_region_id), lang),
+              details, style.fill, own::shown_ms(event));
+          const auto now = id(panel_time).now();
+          const bool quiet = now.is_valid() && usp_design_night::in_window(
+              now.hour * 60 + now.minute,
+              usp_design_night::hour_or(id(night_start_hour), 23),
+              usp_design_night::hour_or(id(night_end_hour), 7));
+          if (test || own::audible(event, id(ui_sound_enabled), quiet))
+            id(own_window_sound).execute(own::melody(event));
+
+  # Open the full-screen window with these lines and wake the screen. It is
+  # shared by the alert, the outage warning and the news.
+  - id: own_window_open
+    mode: restart
+    parameters:
+      title: string
+      line: string
+      details: string
+      fill: uint32_t
+      shown_ms: uint32_t
+    then:
+      - lambda: |-
+          lv_label_set_text(id(own_alert_title), title.c_str());
+          lv_label_set_text(id(own_alert_region), line.c_str());
           lv_label_set_text(id(own_alert_details), details.c_str());
-          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0), own::close_text(lang));
-          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(style.fill), LV_PART_MAIN);
+          // Without the second line the details move up and get more room.
+          lv_obj_set_y(id(own_alert_details), line.empty() ? 212 : 290);
+          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0),
+              usp_own_alert::close_text(id(ui_language)));
+          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(fill), LV_PART_MAIN);
           usp_quick_shade::shade().close_now();
           usp_lcd_navigation::hidden(id(own_alert_window), false);
           auto &nav = usp_lcd_navigation::controller();
           if (!nav.modal_open()) nav.set_modal_root(id(own_alert_window));
-          const uint32_t until = millis() + own::shown_ms(event);
+          const uint32_t until = millis() + shown_ms;
           id(own_alert_hide_at_ms) = until == 0 ? 1 : until;
           // The dim night screen would hide the colour, so leave it for now.
           id(night_wake_until_ms) = until;
@@ -13034,31 +13091,61 @@ script:
             - lambda: id(own_alert_woke_screen) = true;
             - lvgl.resume:
       - script.execute: refresh_night_mode
+
+  # Play a melody, but never over the wake-up alarm that already sounds.
+  - id: own_window_sound
+    mode: restart
+    parameters:
+      melody: string
+    then:
       - if:
           condition:
-            lambda: |-
-              // Never talk over the wake-up alarm; it is already sounding.
-              if (id(personal_alarms).active()) return false;
-              const auto now = id(panel_time).now();
-              const bool quiet = now.is_valid() && usp_design_night::in_window(
-                  now.hour * 60 + now.minute,
-                  usp_design_night::hour_or(id(night_start_hour), 23),
-                  usp_design_night::hour_or(id(night_end_hour), 7));
-              return test || usp_own_alert::audible(
-                  static_cast<usp_own_alert::Event>(kind), id(ui_sound_enabled), quiet);
+            lambda: return !id(personal_alarms).active();
           then:
             - rtttl.stop:
                 id: panel_buzzer
             - rtttl.play:
                 id: panel_buzzer
-                rtttl: !lambda |-
-                  return std::string(usp_own_alert::melody(static_cast<usp_own_alert::Event>(kind)));
+                rtttl: !lambda return melody;
+
+  # Once per second: warn 30 and 10 minutes before a planned outage.
+  # The rules live in usp_outage_warning.h.
+  - id: outage_warning_tick
+    mode: restart
+    then:
+      - lambda: |-
+          namespace warning = usp_outage_warning;
+          const auto mode = warning::mode_from(id(outage_warning_mode));
+          const auto now = id(panel_time).now();
+          if (mode == warning::Mode::OFF || !id(clock_sntp_synced) || !now.is_valid()) return;
+          const int minute = now.hour * 60 + now.minute;
+          // Silent at night: the warning comes in the morning if it still matters.
+          if (usp_design_night::in_window(minute,
+                  usp_design_night::hour_or(id(night_start_hour), 23),
+                  usp_design_night::hour_or(id(night_end_hour), 7))) return;
+          if (!id(lcd_navigation_ready) || id(personal_alarms).active() ||
+              usp_lcd_navigation::controller().modal_open()) return;
+          const auto view = id(outage_client).power_view_frame();
+          if (!view.configured || view.stale) return;
+          const auto outage = warning::next_start(view, minute,
+              mode == warning::Mode::WITH_POSSIBLE);
+          if (!outage.found) return;
+          const int left = outage.start - minute;
+          if (!warning::reminder().due(now.timestamp / 60 + left, left)) return;
+          const uint8_t lang = id(ui_language);
+          ESP_LOGI("usp.outage", "Warning: power goes off in %d min", left);
+          id(own_window_open).execute(warning::title(outage, minute, lang),
+              warning::hours(outage), warning::source(lang),
+              warning::FILL, warning::SHOWN_MS);
+          if (id(ui_sound_enabled)) id(own_window_sound).execute(warning::MELODY);
 
   # The owner touched the window: close it and keep the screen on.
   - id: own_alert_close
     mode: restart
     then:
       - lambda: |-
+          if (id(whats_new_open)) id(whats_new_seen) = usp_whats_new::NEWS_ID;
+          id(whats_new_open) = false;
           id(own_alert_hide_at_ms) = 0;
           id(own_alert_woke_screen) = false;
           usp_lcd_navigation::hidden(id(own_alert_window), true);
@@ -13075,6 +13162,8 @@ script:
   - id: own_alert_timeout
     mode: restart
     then:
+      # Nobody pressed the button: show the news again after the next start.
+      - lambda: id(whats_new_open) = false;
       - if:
           condition:
             lambda: return id(own_alert_woke_screen);
@@ -13699,6 +13788,8 @@ script:
     mode: restart
     then:
       - lambda: |-
+          // Kyiv Digital reports the city only, so ask it only for the city.
+          id(neptun_client).set_kyiv_city(id(ui_selected_region_id) == 31);
           const auto snapshot = id(neptun_client).snapshot();
           const auto frame = usp_alert_source::neptun_frame(
               snapshot, millis(), id(neptun_client).stale_after_ms(),
@@ -18290,6 +18381,7 @@ text_sensor:
         default:
           return std::string("NONE");
       }
+
 
 
   - platform: template
