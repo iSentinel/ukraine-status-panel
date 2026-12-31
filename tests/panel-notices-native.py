@@ -6,6 +6,7 @@ profile uses them. Needs g++. No panel or network is used.
 """
 import argparse
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -46,9 +47,27 @@ def check_wiring() -> None:
         raise SystemExit(f"Not connected in the profile: {missing}")
 
 
+def check_glyphs() -> None:
+    """Every letter of both windows must exist in their screen font."""
+    profile = PROFILE.read_text(encoding="utf-8")
+    font = profile[profile.index("    id: usp_i18n_28\n"):]
+    font = font[:font.index("\n  - file:")]
+    glyphs = set("".join(re.findall(r"^\s+- [\"'](.*)[\"']$", font, re.M)))
+    for name in ("usp_whats_new.h", "usp_outage_warning.h"):
+        lines = (ROOT / "include" / name).read_text(encoding="utf-8").splitlines()
+        # The melody is played, not shown.
+        code = "\n".join(line.split("//")[0] for line in lines
+                         if not line.startswith("#") and "MELODY" not in line)
+        texts = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', code))
+        missing = set(texts.replace("\\n", "").replace('\\"', '"')) - glyphs
+        if missing:
+            raise SystemExit(f"{name}: not in the screen font: {sorted(missing)}")
+
+
 if __name__ == "__main__":
     argparse.ArgumentParser(description=__doc__).parse_args()
     for program_name in PROGRAMS:
         run_checks(program_name)
     check_wiring()
+    check_glyphs()
     logger.info("PANEL_NOTICES=PASS")

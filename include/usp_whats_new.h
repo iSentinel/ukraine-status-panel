@@ -46,7 +46,7 @@ inline const char *text(unsigned language) {
       "Настройки нового есть на веб-странице панели",
       "Alerts: when one service is silent, another one is used\n"
       "Warning 30 and 10 minutes before the power goes off\n"
-      "Page \"PC\": readings of your computer from AIDA64\n"
+      "The PC page: readings of your computer from AIDA64\n"
       "The new settings are on the web page of the panel"};
   return TEXT[lang(language)];
 }
