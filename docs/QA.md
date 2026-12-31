@@ -6,9 +6,10 @@ remain `validation-required` until separate physical acceptance.
 
 The phrase **current validated firmware baseline** refers here to
 the separately managed panel's last accepted rollback,
-`0.115.414-dev`. The physical panel is running `0.115.415-dev`,
-whose final release acceptance is still pending manual Owner Approval.
-Those newer image and evidence files are not in this public checkout.
+`0.115.414-dev`. The physical panel is running `0.115.483-dev`, a
+development version without a release acceptance. Its source is the
+branch `firmware/0.115.483-next`; the image and evidence files are not
+in this public checkout.
 
 Run the static/native/LVGL/browser/configuration tests before any new
 build. A clean CI result validates the files in the checked-out commit,

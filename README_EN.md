@@ -14,11 +14,14 @@ A local-first touch dashboard for the **Waveshare ESP32-S3-Touch-LCD-7B**. The p
 - Spotify authorization, playback controls and artwork pipeline
   ([how to connect Spotify](docs/SPOTIFY_SETUP_EN.md))
 - Outage schedule next to what really happened, with 7-day statistics
+- Warning 30 and 10 minutes before a planned power cut
+- PC page with computer readings from AIDA64
+  ([setup, in Russian](docs/AIDA64_RU.md))
 - Local event history and room history
 - Touch-first LVGL UI with full-screen map/weather modes
 - Authenticated private Web UI and Wi-Fi provisioning
 - Guarded OTA flow with rollback/release-integrity checks
-- Profile 0.115.483 builds with ESPHome **2026.12.2** / ESP-IDF **5.5.6**; the earlier main profile uses 2026.10.1
+- Profile 0.115.483 builds with ESPHome **2026.12.2** / ESP-IDF **5.5.6**; the earlier main profile uses 2026.10.2
 
 ## Reference hardware
 

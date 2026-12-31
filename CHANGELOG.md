@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 0.115.483-dev (development branch, ESPHome 2026.12.2): backup alert services, alert window, outage statistics and warnings, PC page with AIDA64 and more. The full list is in `docs/FEATURES_483.md` (in Russian).
 - Prepared the project for its first public GitHub snapshot.
 - Added battery-state presentation for the board's 1S Li-Po input.
 - Reworked the Home Wi-Fi indicator into a root-level foreground element so it remains visible on the physical LCD.
