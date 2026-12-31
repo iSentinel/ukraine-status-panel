@@ -21,7 +21,7 @@ def main() -> None:
     for token in (
         "WIDTHS = [320, 375, 390, 768, 1024, 1440]",
         'LANGUAGES = ["English", "Русский", "Українська"]',
-        'TABS = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"]',
+        'TABS = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"]',
         "touch target <44px",
         "Semantic contrast",
         "keyboardAudit",

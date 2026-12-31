@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, "..");
 const CSS = fs.readFileSync(path.join(ROOT, "firmware/webui/usp-web-ui.css"), "utf8");
 const LANGUAGES = ["English", "Русский", "Українська"];
 const WIDTHS = [320, 375, 390, 768, 1024, 1440];
-const TABS = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"];
+const TABS = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"];
 
 async function installEvents(page) {
   await page.addInitScript(() => {
