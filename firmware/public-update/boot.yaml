@@ -1,0 +1,10 @@
+    # Online updates: choose the list before the first check.
+    - priority: 0
+      then:
+        - lambda: |-
+            namespace online = usp_online_update;
+            id(online_update).set_source_url(online::manifest_url(
+                online::channel(id(update_channel), "${firmware_version}")));
+            id(online_update).add_on_state_callback([]() {
+              if (!online::state().installing) id(update_list_received).execute();
+            });

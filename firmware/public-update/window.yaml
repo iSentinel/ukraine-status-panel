@@ -1,0 +1,117 @@
+        # Firmware update from GitHub; opened from Settings - System.
+        - obj:
+            id: update_window
+            x: 0
+            y: 0
+            width: 1024
+            height: 600
+            bg_color: 0x07111F
+            bg_opa: 100%
+            border_width: 0
+            pad_all: 0
+            clickable: true
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  id: update_window_title
+                  x: 48
+                  y: 36
+                  width: 740
+                  long_mode: DOT
+                  text: ""
+                  text_font: usp_i18n_22
+                  text_color: 0xF8FAFC
+              - button:
+                  id: update_window_close
+                  x: 824
+                  y: 24
+                  width: 152
+                  height: 56
+                  bg_color: 0x16263A
+                  text: ""
+                  text_font: usp_i18n_18
+                  on_click:
+                    - script.execute: close_update_window
+              - label:
+                  id: update_window_installed
+                  x: 48
+                  y: 112
+                  width: 928
+                  long_mode: DOT
+                  text: ""
+                  text_font: usp_i18n_20
+                  text_color: 0x91A8B2
+              - label:
+                  id: update_window_status
+                  x: 48
+                  y: 160
+                  width: 928
+                  height: 72
+                  text: ""
+                  text_font: usp_i18n_20
+                  text_color: 0xF8FAFC
+              - button:
+                  id: update_stable_button
+                  x: 48
+                  y: 256
+                  width: 300
+                  height: 64
+                  radius: 12
+                  border_width: 1
+                  bg_color: 0x0C1828
+                  text: ""
+                  text_font: usp_i18n_20
+                  on_click:
+                    - script.execute:
+                        id: set_update_channel
+                        value: 0
+              - button:
+                  id: update_beta_button
+                  x: 368
+                  y: 256
+                  width: 300
+                  height: 64
+                  radius: 12
+                  border_width: 1
+                  bg_color: 0x0C1828
+                  text: ""
+                  text_font: usp_i18n_20
+                  on_click:
+                    - script.execute:
+                        id: set_update_channel
+                        value: 1
+              - label:
+                  id: update_window_note
+                  x: 48
+                  y: 336
+                  width: 928
+                  long_mode: DOT
+                  text: ""
+                  text_font: usp_i18n_18
+                  text_color: 0x91A8B2
+              - button:
+                  id: update_check_button
+                  x: 48
+                  y: 420
+                  width: 300
+                  height: 72
+                  radius: 12
+                  bg_color: 0x16263A
+                  text: ""
+                  text_font: usp_i18n_20
+                  on_click:
+                    - script.execute: check_for_update
+              - button:
+                  id: update_install_button
+                  x: 368
+                  y: 420
+                  width: 300
+                  height: 72
+                  radius: 12
+                  bg_color: 0x2563EB
+                  hidden: true
+                  text: ""
+                  text_font: usp_i18n_20
+                  on_click:
+                    - script.execute: install_update

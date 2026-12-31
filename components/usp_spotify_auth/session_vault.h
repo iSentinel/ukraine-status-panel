@@ -10,7 +10,7 @@ constexpr uint32_t MAGIC = 0x53505553U;  // "SUPS" little-endian marker.
 constexpr uint16_t VERSION = 1;
 constexpr uint8_t FLAG_PRESENT = 1;
 constexpr size_t NONCE_BYTES = 12;
-constexpr size_t TAG_BYTES = 16;
+constexpr size_t VAULT_TAG_BYTES = 16;
 constexpr size_t MAX_SCOPE = 512;
 
 inline void wipe(void *data, size_t size) {
@@ -44,7 +44,7 @@ struct Record {
   Header header{};
   std::array<uint8_t, NONCE_BYTES> nonce{};
   std::array<uint8_t, sizeof(Plaintext)> ciphertext{};
-  std::array<uint8_t, TAG_BYTES> tag{};
+  std::array<uint8_t, VAULT_TAG_BYTES> tag{};
 };
 
 static_assert(std::is_trivially_copyable_v<Record> && sizeof(Record) < 4096);

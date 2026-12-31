@@ -795,6 +795,8 @@ run web-first-run-static.py
 run public-release-metadata-static.py
 run public-release-image-native.py
 run public-candidate-artifact-native.py
+run online-update-native.py
+run public-update-files.py
 run web-installer-design-static.py
 run web-installer-runtime-static.py
 run fullscreen-fast-assets-equivalence.py

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Build the public first-flash profile from the 0.115.483 panel profile.
+"""Build the public profile from the 0.115.483 panel profile.
 
-What it does: takes the full private profile and removes everything a new
-owner cannot use before the first setup: the Web UI, Spotify, network
-firmware updates, the Native API and every password. What stays is the
-screen, the public data sources and the Wi-Fi setup (setup access point
-and Improv over USB).
+What it does: takes the full private profile and removes only what belongs
+to one owner: the Wi-Fi name and password, the Native API with its key and
+the private network update. The Web UI and Spotify stay, so a new owner can
+set up everything without building the firmware. Updates come from GitHub:
+the parts for them are in firmware/public-update/.
 
-Needs: Python 3 with loguru, and generate-public-first-flash.py next to
-this file. It reuses the checks of that older generator.
+Needs: Python 3 with loguru.
 
 Result: one YAML file, ready for `esphome compile`. Nothing is flashed.
 
@@ -20,14 +19,16 @@ Example:
 from __future__ import annotations
 
 import argparse
-import importlib.util
 from pathlib import Path
 import re
-from types import ModuleType
 
 from loguru import logger
 
-BASE = Path(__file__).with_name("generate-public-first-flash.py")
+# Version of the public build. A beta has a suffix such as "-beta.1";
+# a stable release has only the three numbers. Raise it for every release.
+PUBLIC_VERSION = "0.115.483-beta.1"
+
+PARTS = Path(__file__).resolve().parents[1] / "firmware" / "public-update"
 
 IDENTITY_OLD = """esphome:
   build_path: .esphome/build/usp-features-preview-0-115-483
@@ -40,132 +41,174 @@ IDENTITY_NEW = """esphome:
   name: "${device_name}"
   friendly_name: "${friendly_name}"
   name_add_mac_suffix: true
-  comment: "Ukraine Status Panel public first-flash image"
+  comment: "Ukraine Status Panel public image"
 """
 
-# The public network page has no Web UI address to show, so the shared
-# refresh script is replaced by a shorter one and must not run too early.
-READY_OLD = "              - lambda: return id(settings_section_value) == 4;\n"
-READY_NEW = ("              - lambda: return id(lcd_navigation_ready) "
-             "&& id(settings_section_value) == 4;\n")
+PRIVATE_VERSION = '  firmware_version: "0.115.483-dev"\n'
+PRIVATE_NOTES = """\
+  ota_trust_key_id: "ed25519:10ac93051fa3c7d5"
+  ota_update_policy: "ENCRYPTED OTA / MANIFEST CHECK ONLY / WEB OTA OFF"
+"""
 
-QR_PAGE_LOAD = (
-    "          - lambda: |-\n"
-    "              lv_obj_add_flag(id(settings_web_qr_overlay), "
-    "LV_OBJ_FLAG_HIDDEN);\n")
-QR_SECTION = ("          lv_obj_add_flag(id(settings_web_qr_overlay), "
-              "LV_OBJ_FLAG_HIDDEN);\n")
+WIFI_LOGIN = """\
+# First bring-up deliberately does not depend on your private Wi-Fi secrets.
+# It will expose an ESPHome fallback AP after flashing.
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+"""
+WIFI_OPEN = """\
+# No Wi-Fi name or password is built in. The owner enters them over USB or
+# through the setup access point; the panel keeps them after updates.
+wifi:
+"""
+ACCESS_POINT_OLD = """\
+    ssid: "${friendly_name} Fallback"
+    ap_timeout: 90s
+captive_portal:
+"""
+ACCESS_POINT_NEW = """\
+    ssid: "${friendly_name} Setup"
+    ap_timeout: 15s
+captive_portal:
 
-# AI keys are typed in the Web UI only, so the public image hides the page
-# button. The client itself stays: without a key it sends no requests.
-AI_BUTTON = "              id: settings_ai483_button\n"
-AI_LIST_OLD = "      - usp_neptun\n      - usp_fuel\n"
-AI_LIST_NEW = "      - usp_ai_direct\n" + AI_LIST_OLD
+improv_serial:
+
+# The open setup access point and USB setup close after this time.
+provisioning:
+  timeout: 15min
+"""
+
+# Every update must be signed. The key itself is never in the repository.
+SIGNING_OLD = "      enable_ota_rollback: true\n"
+SIGNING_NEW = SIGNING_OLD + """\
+      # The panel refuses an update that is not signed with the project key.
+      # GitHub signs the image after the build (publish-beta.yml).
+      signed_ota_verification:
+        signing_scheme: rsa3072
+"""
 
 # After flashing, ESP Web Tools talks to the panel at 115200 baud. Improv
 # shares the log port, so any other speed breaks Wi-Fi setup in the browser.
 SERIAL_OLD = "  baud_rate: 460800\n"
 SERIAL_NEW = "  baud_rate: 115200\n"
 
-# Without the SvitloBot client there is nobody to report the power state to.
-SVITLO_LINE = ("          id(svitlobot_client).observe_power("
-               "state == usp_mains_state::State::ON);\n")
+INCLUDE = "    - include/usp_web_auth.h\n"
+UPDATE_INCLUDES = """\
+    - ../components/usp_ota_guard/version_policy.h
+    - include/usp_online_update.h
+"""
 
-# These two headers read Spotify answers, and that component is not included.
-SPOTIFY_HEADERS = ("    - include/usp_spotify_next.h\n"
-                   "    - include/usp_spotify_skip.h\n")
+# The line "Update policy: Manual" gives its place to the update button.
+FIRMWARE_ROW = re.compile(
+    r"(                    id: (?:i18n_070|settings_firmware_value)\n"
+    r"(?:                    (?!y:).*\n)*?)                    y: 62\n")
+POLICY_ROW = re.compile(
+    r"(                - label:\n                    id: i18n_07[12]\n)"
+    r"(                    height: 32\n)")
+PASSWORD_BUTTON = "                # WEB_RUNTIME_BEGIN: physical-web-password-reset\n"
+WINDOW_PLACE = "        # NEARBY_FUEL_BEGIN: fuel-window\n"
+TICK_PLACE = "      - script.execute: whats_new_tick\n"
 
-EXTRA_FORBIDDEN = ("svitlobot_client", "web_group_", "usp_webui_qr",
-                   "settings_web_qr", "qrcode:", "\nweb_server:\n",
-                   "usp_web_auth", "usp_secret_text")
-
-
-def load_base() -> ModuleType:
-    """Import the older generator; its file name is not a module name."""
-    spec = importlib.util.spec_from_file_location("usp_public_base", BASE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def replace_network(base: ModuleType, text: str) -> str:
-    """Swap private Wi-Fi and network updates for the open setup network."""
-    pattern = re.compile(r"(?ms)^ota:\n.*?^captive_portal:\n")
-    if len(pattern.findall(text)) != 1:
-        raise RuntimeError("expected one OTA/Wi-Fi/captive portal section")
-    return pattern.sub(lambda _: base.NETWORK_NEW, text)
+FORBIDDEN = ("!secret", "ota_guard", "\napi:\n", "platform: esphome\n",
+             "ota_trust_key_id")
 
 
-def strip_web_sorting(text: str) -> str:
-    """Remove Web UI placement hints left on night mode and theme settings."""
-    pattern = re.compile(
-        r"(?m)^    web_server:\n"
-        r"      sorting_group_id: web_group_settings\n"
-        r"      sorting_weight: -?\d+\n")
-    result, count = pattern.subn("", text)
-    if count == 0:
-        raise RuntimeError("no Web UI placement hints found")
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    """Replace one known block, or stop when the source has changed."""
+    count = text.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected 1 block, found {count}")
+    return text.replace(old, new, 1)
+
+
+def remove_once(text: str, pattern: str, label: str) -> str:
+    """Remove one block found by a pattern, or stop."""
+    result, count = re.subn(pattern, "", text)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected 1 block, found {count}")
     return result
 
 
-def strip_qr(base: ModuleType, text: str) -> str:
-    """Remove the QR code that leads to the Web UI, and its scripts."""
-    text = base.replace_once(
-        text, "    - include/usp_webui_qr_url.h\n", "", "QR header")
-    text = base.replace_once(text, QR_PAGE_LOAD, "", "QR page load")
-    text = base.restore_public_network_widths(text)
-    text = base.remove_qr_ui_objects(text)
-    text = base.restore_public_network_refresh(text)
-    text = base.replace_once(text, READY_OLD, READY_NEW, "network page ready")
-    return base.replace_once(text, QR_SECTION, "", "QR section change")
+def part(name: str) -> str:
+    """Read one piece of the online update from firmware/public-update/."""
+    return (PARTS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
-def strip_private_features(base: ModuleType, text: str) -> str:
-    """Remove links from shared code to features the public image lacks."""
-    text = base.replace_once(
-        text, base.SPOTIFY_STAGE4_NAV_CLEANUP, "", "Spotify windows")
-    text = base.replace_once(text, SPOTIFY_HEADERS, "", "Spotify headers")
-    text = base.replace_once(text, SVITLO_LINE, "", "SvitloBot power state")
-    text = base.replace_once(text, AI_LIST_OLD, AI_LIST_NEW, "AI component")
-    text = base.replace_once(
-        text, AI_BUTTON, AI_BUTTON + "              hidden: true\n",
-        "AI page button")
-    return base.replace_once(
-        text, "    - include/usp_web_auth.h\n", "", "Web password header")
+def remove_private(text: str) -> str:
+    """Remove the owner's network, keys and private update."""
+    text = replace_once(text, PRIVATE_NOTES, "", "private update notes")
+    text = remove_once(text, r"(?ms)^api:\n.*?(?=^# Keep the OTA rollback)",
+                       "Native API")
+    text = remove_once(text, r"(?m)^ota:\n  - platform: esphome\n"
+                       r"    encryption: \{\}\n\n", "private update")
+    for name, count in (("PRIVATE_UPDATE", 2), ("WEB_RUNTIME", 1)):
+        block = "ota-trust-status" if name == "WEB_RUNTIME" else r"[\w-]+"
+        text, found = re.subn(
+            rf"(?ms)^ *# {name}_BEGIN: {block}\n.*?^ *# {name}_END: {block}\n",
+            "", text)
+        if found != count:
+            raise RuntimeError(f"{name}: expected {count}, found {found}")
+    text = replace_once(text, WIFI_LOGIN, WIFI_OPEN, "Wi-Fi login")
+    text = replace_once(text, ACCESS_POINT_OLD, ACCESS_POINT_NEW,
+                        "access point")
+    return replace_once(text, "!secret spotify_client_id", '""',
+                        "Spotify Client ID")
 
 
-def verify(base: ModuleType, text: str) -> None:
-    """Stop if a password, network control or private feature is left."""
-    # The one allowed mention is a comment about the ESP-IDF version.
-    checked = text.replace("(usp_ota_guard uses mbedtls/sha256.h)", "")
-    leaked = [token for token in base.FORBIDDEN_WEB + EXTRA_FORBIDDEN
-              if token in checked]
+def add_update_button(text: str) -> str:
+    """Put the update button into Settings - System."""
+    text, moved = FIRMWARE_ROW.subn(r"\1                    y: 50\n", text)
+    text, hidden = POLICY_ROW.subn(
+        r"\1                    hidden: true\n\2", text)
+    if (moved, hidden) != (2, 2):
+        raise RuntimeError(f"System page rows changed: {moved}, {hidden}")
+    return replace_once(text, PASSWORD_BUTTON,
+                        part("button") + PASSWORD_BUTTON, "update button")
+
+
+def add_online_update(text: str) -> str:
+    """Add the check for new versions and the update window."""
+    text = replace_once(text, INCLUDE, INCLUDE + UPDATE_INCLUDES, "includes")
+    text = replace_once(text, "\n  on_boot:\n", "\n  on_boot:\n" + part("boot"),
+                        "start")
+    text = replace_once(text, SIGNING_OLD, SIGNING_NEW, "signature check")
+    text = replace_once(text, "\nsafe_mode:\n",
+                        "\n" + part("config") + "safe_mode:\n", "update source")
+    for section, name in (("globals", "globals"), ("script", "scripts")):
+        text = replace_once(text, f"\n{section}:\n",
+                            f"\n{section}:\n" + part(name), section)
+    text = replace_once(text, WINDOW_PLACE, part("window") + WINDOW_PLACE,
+                        "update window")
+    text = replace_once(
+        text, TICK_PLACE,
+        TICK_PLACE + "      - script.execute: online_update_tick\n", "timer")
+    return add_update_button(text)
+
+
+def verify(text: str) -> None:
+    """Stop if anything private is left or the updates are not signed."""
+    leaked = [token for token in FORBIDDEN if token in text]
     if leaked:
         raise RuntimeError(f"public profile still contains: {leaked}")
-    if "!secret" in text:
-        raise RuntimeError("public profile contains secret references")
-    if re.search(r"(?m)^(?:api|ota):", text):
-        raise RuntimeError("public profile exposes Native API or OTA")
+    if "signed_ota_verification:" not in text:
+        raise RuntimeError("public profile accepts unsigned updates")
     if not re.search(r"(?m)^    components: \[.*\bcaptive_portal\b", text):
         raise RuntimeError("project captive portal copy is not used")
 
 
 def generate(source: Path) -> str:
     """Return the public profile text made from the full profile."""
-    base = load_base()
-    text = base.replace_once(
-        source.read_text(encoding="utf-8"), IDENTITY_OLD, IDENTITY_NEW,
-        "identity")
-    text = base.remove_native_api(text)
-    text = replace_network(base, text)
-    text = base.replace_spotify_presentation(text)
-    text = base.strip_marked_blocks(text, "WEB_RUNTIME")
-    text = base.strip_marked_blocks(text, "PRIVATE_UPDATE")
-    text = strip_qr(base, text)
-    text = strip_web_sorting(text)
-    text = strip_private_features(base, text)
-    text = base.replace_once(text, SERIAL_OLD, SERIAL_NEW, "serial speed")
-    verify(base, text)
+    text = source.read_text(encoding="utf-8")
+    text = replace_once(text, IDENTITY_OLD, IDENTITY_NEW, "identity")
+    text = replace_once(text, PRIVATE_VERSION,
+                        f'  firmware_version: "{PUBLIC_VERSION}"\n', "version")
+    text = remove_private(text)
+    text = add_online_update(text)
+    text = replace_once(text, SERIAL_OLD, SERIAL_NEW, "serial speed")
+    # The version comparison is a separate file without the private updater.
+    verify(text.replace("usp_ota_guard/version_policy.h", "")
+           .replace("(usp_ota_guard uses mbedtls/sha256.h)", ""))
     return text
 
 
