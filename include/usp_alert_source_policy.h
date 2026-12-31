@@ -88,7 +88,9 @@ uint8_t region_state(const Snapshot &s, uint16_t region, uint32_t now,
       s.active_region_threats[static_cast<size_t>(index)], fresh);
   // The unrecognised alert may belong to this very region, so "clear" is not
   // confirmed. State 0 is drawn grey and never reads as an all-clear.
-  return state == 1 && s.alert_unknown_regions != 0 ? 0 : state;
+  // The city of Kyiv is different when its own service has just answered.
+  const bool confirmed = region == 31 && s.kyiv_confirmed;
+  return state == 1 && s.alert_unknown_regions != 0 && !confirmed ? 0 : state;
 }
 
 template<class Snapshot, class RegionIndex>
@@ -103,7 +105,8 @@ Frame neptun_frame(const Snapshot &s, uint32_t now, uint32_t timeout, RegionInde
     uint8_t state = region_state(s, region, now, timeout, index_for);
     if (region == 14) {
       const uint8_t city = region_state(s, 31, now, timeout, index_for);
-      state = usp_alert_state::normalize(state | city);
+      // A quiet city says nothing about a region without data.
+      if (state != 0 || city > 1) state = usp_alert_state::normalize(state | city);
     }
     result.states[index] = state;
   }

@@ -13,6 +13,7 @@ struct Snapshot {
   uint16_t alert_unknown_regions{}, alert_unknown_levels{};
   std::array<uint8_t, REGION_ALERT_COUNT> alert_levels{};
   uint32_t alert_whole_regions{};
+  bool kyiv_confirmed{};
   std::array<ThreatCounts, REGION_ALERT_COUNT> active_region_threats{};
 };
 

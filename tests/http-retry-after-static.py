@@ -65,12 +65,14 @@ def main() -> None:
     ), "weather forecast must preserve manual pending while blocked"
 
     neptun = texts["neptun"]
+    # A pause that NEPTUN asked for must not stop the other alert services,
+    # so the gate stands in front of each NEPTUN request, not of the worker.
     assert ordered(
         neptun,
-        "refresh_requested_.load",
-        "retry_after_gate_.ready(now)",
-        "refresh_requested_.exchange",
-    ), "NEPTUN manual refresh must remain pending"
+        "FetchEnd NeptunClient::fetch_neptun_alerts_",
+        "if (!this->retry_after_gate_.ready(millis())) return FetchEnd::FAILED;",
+        "perform_scan(this->http_client_, ALERTS_URL",
+    ), "NEPTUN alerts must respect the pause"
     require(
         neptun,
         "threats_ok = this->retry_after_gate_.ready(millis()) &&",

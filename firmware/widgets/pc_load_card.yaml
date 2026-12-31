@@ -1,0 +1,76 @@
+# Card of the "PC" page with a big load, a temperature and a bar.
+# The processor and the graphics card look the same.
+#
+# Variables:
+#   part - "cpu" or "gpu": part of the widget ids, for example "pc_cpu_load"
+#   x    - left edge of the card in pixels
+obj:
+  id: pc_${part}_card
+  x: ${x}
+  y: 92
+  width: 476
+  height: 204
+  pad_all: 0
+  scrollable: false
+  radius: 16
+  bg_color: 0x0C1828
+  border_width: 1
+  border_color: 0x263D57
+  widgets:
+    - label:
+        id: pc_${part}_name
+        x: 16
+        y: 10
+        width: 444
+        text: ""
+        text_font: usp_i18n_22
+        text_color: 0xF8FAFC
+    - label:
+        id: pc_${part}_load
+        x: 16
+        y: 36
+        width: 184
+        text: "--"
+        text_align: RIGHT
+        text_font: usp_clock_96
+        text_color: 0x91A8B2
+    - label:
+        x: 208
+        y: 96
+        text: "%"
+        text_font: usp_i18n_36
+        text_color: 0x91A8B2
+    - label:
+        id: pc_${part}_temp
+        x: 260
+        y: 58
+        width: 196
+        text: "—"
+        text_align: RIGHT
+        text_font: usp_i18n_36
+        text_color: 0x91A8B2
+    - label:
+        id: pc_${part}_note
+        x: 260
+        y: 112
+        width: 196
+        text: ""
+        text_align: RIGHT
+        text_font: usp_i18n_24
+        text_color: 0x91A8B2
+    - bar:
+        id: pc_${part}_bar
+        x: 16
+        y: 176
+        width: 440
+        height: 12
+        min_value: 0
+        max_value: 100
+        value: 0
+        radius: 6
+        bg_color: 0x16263A
+        bg_opa: 100%
+        indicator:
+          bg_color: 0x5BD4A4
+          bg_opa: 100%
+          radius: 6

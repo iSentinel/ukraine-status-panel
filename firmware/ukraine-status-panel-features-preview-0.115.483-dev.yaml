@@ -41,6 +41,7 @@ esphome:
     - include/usp_design_alert_list.h
     - include/usp_design_night.h
     - include/usp_own_alert.h
+    - include/usp_whats_new.h
     - include/usp_theme.h
     - include/usp_theme_paint.h
     - include/usp_theme_apply.h
@@ -57,6 +58,9 @@ esphome:
     - include/usp_navigation_text.h
     - ai466/usp_ai_quota466.h
     - include/usp_ai_direct_view.h
+    # WEB_RUNTIME_BEGIN: aida64-include
+    - include/usp_aida64_view.h
+    # WEB_RUNTIME_END: aida64-include
     - include/usp_mains_state.h
     - include/usp_power_fact.h
     - include/usp_power_phases.h
@@ -108,6 +112,7 @@ esphome:
     - include/usp_power_atomic_text457.h
     - include/usp_outage_next460.h
     - include/usp_outage_ahead.h
+    - include/usp_outage_warning.h
     - include/usp_network_trial.h
     - include/usp_source_report.h
     - include/usp_spotify_next.h
@@ -224,6 +229,9 @@ esphome:
                      usp_theme::NAMES[static_cast<uint8_t>(theme)],
                      static_cast<unsigned>(painted));
         - script.execute: refresh_theme_controls
+        # WEB_RUNTIME_BEGIN: pc-page-paint
+        - lambda: usp_theme_apply::screen(id(page_pc).obj, usp_theme::active());
+        # WEB_RUNTIME_END: pc-page-paint
         # THEME_END: boot-paint
         - lambda: |-
             usp_lcd_navigation::controller().attach(
@@ -280,6 +288,9 @@ esphome:
             id(starlink_client).set_port(
                 static_cast<uint16_t>(id(web_starlink_port).state));
             id(starlink_client).set_enabled(id(web_starlink_enabled).state);
+            id(aida64_client).set_address(id(web_aida64_host).state,
+                static_cast<uint16_t>(id(web_aida64_port).state));
+            id(aida64_client).set_enabled(id(web_aida64_enabled).state);
             // Older firmware saved settings of a retired Shelly under the same
             // names, and .483 did not save them. Start once from the defaults
             // already in use, then keep what the user enters.
@@ -457,7 +468,7 @@ interval:
           if (page == 7) page = 2;
           // AI Limits remains compiled but is not reachable by swipe.
           const uint8_t logical = page;
-          if (page == 13 || page == 4) page = 5;
+          if (page == 13 || page == 14 || page == 4) page = 5;
           const auto adjacent = usp_lcd_gesture::adjacent_page(page, action);
           const uint8_t next = adjacent == 4 ?
               usp_lcd_gesture::adjacent_page(4, action) :
@@ -473,6 +484,11 @@ interval:
   - interval: 1s
     then:
       - script.execute: own_alert_tick
+      - script.execute: outage_warning_tick
+      # WEB_RUNTIME_BEGIN: panel-ticks
+      - script.execute: whats_new_tick
+      - script.execute: pc_page_tick
+      # WEB_RUNTIME_END: panel-ticks
       - script.execute: refresh_lcd_fullscreen_context
       - script.execute: refresh_alarm_save_buttons
       - script.execute: refresh_wifi_icon
@@ -655,6 +671,7 @@ external_components:
       - usp_secret_text
       - usp_svitlobot
       - usp_ai_direct
+      - usp_aida64
       - usp_starlink
       - usp_wifi_scan
       - usp_spotify_auth
@@ -780,6 +797,11 @@ usp_starlink:
   refresh_interval: 30s
   initial_delay: 10s
   connect_timeout: 1500ms
+
+# Sensors of a computer from the program AIDA64. Off until the owner enters
+# the address on the Web page; then one connection inside the home network.
+usp_aida64:
+  id: aida64_client
 
 # WEB_RUNTIME_END: integration-components-config
 
@@ -1022,6 +1044,9 @@ web_server:
     - id: web_group_shelly
       name: "Shelly"
       sorting_weight: -45
+    - id: web_group_aida64
+      name: "AIDA64"
+      sorting_weight: -42
 # WEB_RUNTIME_END: web-server
 
 # Shared bus: CH32V003 helper MCU + GT911 touchscreen.
@@ -1229,6 +1254,30 @@ switch:
       - lambda: id(starlink_client).set_enabled(true);
     turn_off_action:
       - lambda: id(starlink_client).set_enabled(false);
+
+  - platform: template
+    id: web_aida64_enabled
+    name: "AIDA64 Enabled"
+    entity_category: config
+    restore_mode: RESTORE_DEFAULT_OFF
+    optimistic: true
+    web_server:
+      sorting_group_id: web_group_aida64
+      sorting_weight: 10
+    turn_on_action:
+      - lambda: id(aida64_client).set_enabled(true);
+    turn_off_action:
+      - lambda: id(aida64_client).set_enabled(false);
+
+  - platform: template
+    id: web_aida64_auto_page
+    name: "Open PC Page By Itself"
+    entity_category: config
+    restore_mode: RESTORE_DEFAULT_OFF
+    optimistic: true
+    web_server:
+      sorting_group_id: web_group_aida64
+      sorting_weight: 40
 
   - platform: template
     id: web_shelly_enabled
@@ -1466,6 +1515,27 @@ select:
       sorting_group_id: web_group_settings
       sorting_weight: 36
   # WEB_RUNTIME_END: own-alert-select
+  # WEB_RUNTIME_BEGIN: outage-warning-select
+  - platform: template
+    id: web_outage_warning_mode
+    name: "Outage Warning"
+    entity_category: config
+    options:
+      - "Off"
+      - "Definite outages"
+      - "Definite and possible outages"
+    update_interval: 5s
+    lambda: |-
+      return id(web_outage_warning_mode).at(static_cast<size_t>(
+          usp_outage_warning::mode_from(id(outage_warning_mode))));
+    set_action:
+      - lambda: |-
+          const auto index = id(web_outage_warning_mode).index_of(x);
+          if (index.has_value()) id(outage_warning_mode) = static_cast<uint8_t>(*index);
+    web_server:
+      sorting_group_id: web_group_settings
+      sorting_weight: 38
+  # WEB_RUNTIME_END: outage-warning-select
   # WEB_RUNTIME_BEGIN: location-region-select
   - platform: template
     id: web_selected_region_select
@@ -1704,6 +1774,26 @@ number:
       - lambda: id(starlink_client).set_port(static_cast<uint16_t>(x));
   # WEB_RUNTIME_END: starlink-port-number
 
+  # WEB_RUNTIME_BEGIN: aida64-port-number
+  - platform: template
+    id: web_aida64_port
+    name: "AIDA64 Port"
+    entity_category: config
+    min_value: 1
+    max_value: 65535
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 8080
+    web_server:
+      sorting_group_id: web_group_aida64
+      sorting_weight: 30
+    set_action:
+      - lambda: |-
+          id(aida64_client).set_address(
+              id(web_aida64_host).state, static_cast<uint16_t>(x));
+  # WEB_RUNTIME_END: aida64-port-number
+
   # WEB_RUNTIME_BEGIN: shelly-port-number
   - platform: template
     id: web_shelly_port
@@ -1845,6 +1935,26 @@ text:
       sorting_weight: 20
     set_action:
       - lambda: id(starlink_client).set_host(x);
+
+  - platform: template
+    id: web_aida64_host
+    name: "PC IP Address"
+    entity_category: config
+    mode: text
+    min_length: 0
+    max_length: 15
+    # Four numbers with dots, or empty. Names are not looked up.
+    pattern: "([0-9]{1,3}(\\.[0-9]{1,3}){3})?"
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    web_server:
+      sorting_group_id: web_group_aida64
+      sorting_weight: 20
+    set_action:
+      - lambda: |-
+          id(aida64_client).set_address(
+              x, static_cast<uint16_t>(id(web_aida64_port).state));
 
   - platform: template
     id: web_shelly_host
@@ -2551,6 +2661,31 @@ globals:
 
   # The screen was off before the window opened, so turn it off again.
   - id: own_alert_woke_screen
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # Outages that are announced before they start:
+  # 0 none, 1 definite, 2 definite and possible.
+  - id: outage_warning_mode
+    type: uint8_t
+    restore_value: yes
+    initial_value: "1"
+
+  # Number of the last news that the owner has closed.
+  - id: whats_new_seen
+    type: uint16_t
+    restore_value: yes
+    initial_value: "0"
+
+  # The news window was opened since the start of the panel.
+  - id: whats_new_shown
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+  # The open window shows the news.
+  - id: whats_new_open
     type: bool
     restore_value: no
     initial_value: "false"
@@ -10200,6 +10335,23 @@ lvgl:
               text_font: usp_i18n_28
               text_color: 0xF8FAFC
 
+          # WEB_RUNTIME_BEGIN: pc-page-button
+          - button:
+              id: settings_pc_button
+              x: 372
+              y: 12
+              width: 200
+              height: 56
+              radius: 12
+              bg_color: 0x263D57
+              text: "ПК"
+              text_font: usp_i18n_20
+              on_click:
+                - script.execute:
+                    id: navigate_lcd_page
+                    page: 14
+          # WEB_RUNTIME_END: pc-page-button
+
           - button:
               id: settings_ai483_button
               x: 584
@@ -13167,6 +13319,174 @@ lvgl:
                     text_color: 0x90A4B8
                     long_mode: WRAP
 
+      # WEB_RUNTIME_BEGIN: pc-page
+      # PC: readings of a computer from AIDA64. The rules and the texts live
+      # in usp_aida64_view.h.
+      - id: page_pc
+        bg_color: 0x07111F
+        scrollable: false
+        on_load:
+          - script.execute:
+              id: sync_lcd_navigation_page
+              page: 14
+          - script.execute: refresh_pc_page
+        widgets:
+          - label:
+              id: pc_title
+              x: 28
+              y: 14
+              width: 736
+              height: 42
+              text: "ПК"
+              text_font: usp_i18n_28
+          - button:
+              id: pc_back
+              x: 824
+              y: 10
+              width: 172
+              height: 56
+              radius: 12
+              bg_color: 0x263D57
+              text: "Назад"
+              text_font: usp_i18n_20
+              on_click:
+                - script.execute:
+                    id: navigate_lcd_page
+                    page: 5
+          - label:
+              id: pc_status
+              x: 28
+              y: 58
+              width: 784
+              height: 28
+              text: ""
+              text_font: usp_i18n_18
+              text_color: 0x91A8B2
+          - !include {file: widgets/pc_load_card.yaml, vars: {part: cpu, x: 28}}
+          - !include {file: widgets/pc_load_card.yaml, vars: {part: gpu, x: 520}}
+          - obj:
+              id: pc_memory_card
+              x: 28
+              y: 308
+              width: 312
+              height: 210
+              pad_all: 0
+              scrollable: false
+              radius: 16
+              bg_color: 0x0C1828
+              border_width: 1
+              border_color: 0x263D57
+              widgets:
+                - label:
+                    id: pc_memory_name
+                    x: 16
+                    y: 10
+                    width: 280
+                    text: ""
+                    text_font: usp_i18n_22
+                    text_color: 0xF8FAFC
+                - label:
+                    id: pc_memory_load
+                    x: 16
+                    y: 60
+                    width: 280
+                    text: ""
+                    text_font: usp_i18n_36
+                    text_color: 0x91A8B2
+                - bar:
+                    id: pc_memory_bar
+                    x: 16
+                    y: 176
+                    width: 276
+                    height: 12
+                    min_value: 0
+                    max_value: 100
+                    value: 0
+                    radius: 6
+                    bg_color: 0x16263A
+                    bg_opa: 100%
+                    indicator:
+                      bg_color: 0x5BD4A4
+                      bg_opa: 100%
+                      radius: 6
+          - obj:
+              id: pc_other_card
+              x: 356
+              y: 308
+              width: 312
+              height: 210
+              pad_all: 0
+              scrollable: false
+              radius: 16
+              bg_color: 0x0C1828
+              border_width: 1
+              border_color: 0x263D57
+              widgets:
+                - label:
+                    id: pc_other_name
+                    x: 16
+                    y: 10
+                    width: 280
+                    text: ""
+                    text_font: usp_i18n_22
+                    text_color: 0xF8FAFC
+                - label:
+                    id: pc_other_values
+                    x: 16
+                    y: 56
+                    width: 280
+                    text: ""
+                    text_font: usp_i18n_24
+                    text_color: 0xDCE6F2
+          - obj:
+              id: pc_game_card
+              x: 684
+              y: 308
+              width: 312
+              height: 210
+              pad_all: 0
+              scrollable: false
+              radius: 16
+              bg_color: 0x0C1828
+              border_width: 1
+              border_color: 0x263D57
+              widgets:
+                - label:
+                    id: pc_game_name
+                    x: 16
+                    y: 10
+                    width: 280
+                    text: ""
+                    text_font: usp_i18n_22
+                    text_color: 0xF8FAFC
+                - label:
+                    id: pc_game_fps
+                    x: 16
+                    y: 42
+                    width: 100
+                    text: ""
+                    text_font: usp_i18n_36
+                    text_color: 0xDCE6F2
+                - label:
+                    id: pc_game_minute
+                    x: 116
+                    y: 58
+                    width: 180
+                    text: ""
+                    text_align: RIGHT
+                    text_font: usp_i18n_18
+                    text_color: 0x91A8B2
+                - line:
+                    id: pc_game_graph
+                    x: 16
+                    y: 104
+                    hidden: true
+                    points:
+                      - 0, 0
+                      - 276, 88
+                    line_width: 3
+                    line_color: 0x5BD4A4
+      # WEB_RUNTIME_END: pc-page
       - id: page_ai_quota466
         bg_color: 0x07111F
         scrollable: false
@@ -13549,6 +13869,94 @@ lvgl:
                     text_color: 0x91A8B2
 
 script:
+  # WEB_RUNTIME_BEGIN: pc-page-scripts
+  # Put the readings of the computer on the "PC" page.
+  - id: refresh_pc_page
+    mode: restart
+    then:
+      - lambda: |-
+          namespace view = usp_aida64_view;
+          const uint8_t lang = id(ui_language);
+          const bool fresh = id(aida64_client).fresh();
+          const auto sample = fresh ? id(aida64_client).session().sample()
+                                    : view::Aida64Sample{};
+          auto text = [](lv_obj_t *label, const std::string &value) {
+            usp_lcd_navigation::label_text(label, value.c_str());
+          };
+          auto name = [&](lv_obj_t *label, view::Name value) {
+            usp_lcd_navigation::label_text(label, view::name(value, lang));
+          };
+          // A bar with the length and the colour of a load.
+          auto bar = [&](lv_obj_t *widget, view::Place place) {
+            lv_bar_set_value(widget, view::known(sample, place) ? view::whole(sample, place) : 0,
+                             LV_ANIM_OFF);
+            lv_obj_set_style_bg_color(widget,
+                lv_color_hex(view::color(sample, place)), LV_PART_INDICATOR);
+          };
+          auto value = [&](lv_obj_t *label, view::Place place, const char *unit) {
+            text(label, view::text(sample, place, unit));
+            usp_lcd_navigation::label_color(
+                label, usp_theme_paint::text_rgb(view::color(sample, place)));
+          };
+          // The font of the big number has no long dash.
+          auto big = [&](lv_obj_t *label, view::Place place) {
+            text(label, view::known(sample, place) ? view::text(sample, place, "") : "--");
+            usp_lcd_navigation::label_color(
+                label, usp_theme_paint::text_rgb(view::color(sample, place)));
+          };
+          usp_lcd_navigation::button_text(id(pc_back), lang == 2 ? "Back" : "Назад");
+          name(id(pc_title), view::Name::PAGE_NAME);
+          name(id(pc_cpu_name), view::Name::CPU);
+          name(id(pc_gpu_name), view::Name::GPU);
+          name(id(pc_memory_name), view::Name::MEMORY);
+          name(id(pc_other_name), view::Name::OTHER);
+          name(id(pc_game_name), view::Name::GAME);
+          usp_lcd_navigation::label_text(id(pc_status), view::status(
+              id(aida64_client).enabled(), id(aida64_client).has_address(), fresh,
+              id(aida64_client).session().problem(), lang));
+          big(id(pc_cpu_load), view::CPU_LOAD);
+          big(id(pc_gpu_load), view::GPU_LOAD);
+          value(id(pc_cpu_temp), view::CPU_TEMP, " °C");
+          value(id(pc_gpu_temp), view::GPU_TEMP, " °C");
+          text(id(pc_cpu_note), view::known(sample, view::CPU_POWER)
+              ? view::text(sample, view::CPU_POWER, lang == 2 ? " W" : " Вт") : "");
+          value(id(pc_memory_load), view::RAM_LOAD, " %");
+          bar(id(pc_cpu_bar), view::CPU_LOAD);
+          bar(id(pc_gpu_bar), view::GPU_LOAD);
+          bar(id(pc_memory_bar), view::RAM_LOAD);
+          text(id(pc_other_values), view::network_and_drive(sample, lang));
+          text(id(pc_game_fps), view::text(sample, view::FPS, ""));
+          const auto &history = id(aida64_client).session().fps();
+          text(id(pc_game_minute), view::frames(
+              esphome::usp_aida64::aidaFpsStats(history), lang));
+          // The widget keeps the pointer, so the points must stay in memory.
+          static view::GraphPoint points[view::GRAPH_POINTS];
+          static lv_point_precise_t drawn[view::GRAPH_POINTS];
+          const size_t count = view::graph(history, 276, 88, points);
+          for (size_t i = 0; i < count; ++i)
+            drawn[i] = {points[i].x, points[i].y};
+          usp_lcd_navigation::hidden(id(pc_game_graph)->obj, count < 2);
+          if (count >= 2) lv_line_set_points(id(pc_game_graph)->obj, drawn, count);
+
+  # Once per second: refresh the open page, open it when the computer turns on
+  # and leave it when the computer is off (only when the owner wants it).
+  - id: pc_page_tick
+    mode: restart
+    then:
+      - lambda: |-
+          if (!id(lcd_navigation_ready)) return;
+          const uint8_t page = id(lcd_navigation_page);
+          const bool busy = id(panel_lvgl).is_paused() ||
+              usp_lcd_navigation::controller().modal_open();
+          const int target = usp_aida64_view::auto_page().tick(
+              id(web_aida64_auto_page).state, id(aida64_client).fresh(), busy,
+              page, millis());
+          if (target != usp_aida64_view::AutoPage::STAY)
+            id(navigate_lcd_page).execute(target);
+          else if (page == usp_aida64_view::PAGE && !id(panel_lvgl).is_paused())
+            id(refresh_pc_page).execute();
+
+  # WEB_RUNTIME_END: pc-page-scripts
   - id: refresh_ai_quota466
     mode: restart
     then:
@@ -14518,6 +14926,12 @@ script:
   - id: refresh_lcd_navigation
     mode: restart
     then:
+      # WEB_RUNTIME_BEGIN: pc-page-button-text
+      - lambda: |-
+          if (id(lcd_navigation_ready))
+            usp_lcd_navigation::button_text(id(settings_pc_button),
+                usp_aida64_view::name(usp_aida64_view::Name::PAGE_NAME, id(ui_language)));
+      # WEB_RUNTIME_END: pc-page-button-text
       - lambda: |-
           if (!id(lcd_navigation_ready) || id(lcd_nav_home) == nullptr) return;
           // Keep dormant AI controls hidden across all UI refreshes.
@@ -14537,7 +14951,7 @@ script:
             id(panel_lvgl).invalidate_home_native_frame_cache();
           }
           const unsigned page = id(lcd_navigation_page);
-          const unsigned active_section = (page == 4 || page == 13) ? 5 : (page == 10 ? 2 : (page == 11 ? 9 : page));
+          const unsigned active_section = (page == 4 || page == 13 || page == 14) ? 5 : (page == 10 ? 2 : (page == 11 ? 9 : page));
           const unsigned pages[] = {0, 1, 2, 3, 12, 9, 5};
           for (unsigned index = 0; index < 7; ++index) {
             const unsigned label_index = index < 4 ? index : index + 1;
@@ -14927,6 +15341,15 @@ script:
             - lvgl.page.show:
                 id: page_ai_quota466
                 animation: NONE
+      # WEB_RUNTIME_BEGIN: pc-page-navigation
+      - if:
+          condition:
+            lambda: return page == 14;
+          then:
+            - lvgl.page.show:
+                id: page_pc
+                animation: NONE
+      # WEB_RUNTIME_END: pc-page-navigation
 
   # M2 production fast-first-paint. fb0/fb1 remain LVGL DIRECT buffers; fb2 is
   # refreshed only after Home has settled and is presented before normal Home
@@ -15505,17 +15928,44 @@ script:
           const std::string details = test ? std::string(own::test_text(lang)) :
               own::details(event, usp_alert_rows::kind(id(selected_threat_state), lang),
                            id(selected_threat_part), lang);
-          lv_label_set_text(id(own_alert_title), own::title(event, lang));
-          lv_label_set_text(id(own_alert_region), usp_map_touch::region_name(
-              id(ui_selected_region_id), lang));
+          id(whats_new_open) = false;  // an alert comes first
+          id(own_window_open).execute(
+              own::title(event, lang),
+              usp_map_touch::region_name(id(ui_selected_region_id), lang),
+              details, style.fill, own::shown_ms(event));
+          const auto now = id(panel_time).now();
+          const bool quiet = now.is_valid() && usp_design_night::in_window(
+              now.hour * 60 + now.minute,
+              usp_design_night::hour_or(id(night_start_hour), 23),
+              usp_design_night::hour_or(id(night_end_hour), 7));
+          if (test || own::audible(event, id(ui_sound_enabled), quiet))
+            id(own_window_sound).execute(own::melody(event));
+
+  # Open the full-screen window with these lines and wake the screen. It is
+  # shared by the alert, the outage warning and the news.
+  - id: own_window_open
+    mode: restart
+    parameters:
+      title: string
+      line: string
+      details: string
+      fill: uint32_t
+      shown_ms: uint32_t
+    then:
+      - lambda: |-
+          lv_label_set_text(id(own_alert_title), title.c_str());
+          lv_label_set_text(id(own_alert_region), line.c_str());
           lv_label_set_text(id(own_alert_details), details.c_str());
-          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0), own::close_text(lang));
-          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(style.fill), LV_PART_MAIN);
+          // Without the second line the details move up and get more room.
+          lv_obj_set_y(id(own_alert_details), line.empty() ? 212 : 290);
+          lv_label_set_text(lv_obj_get_child(id(own_alert_button), 0),
+              usp_own_alert::close_text(id(ui_language)));
+          lv_obj_set_style_bg_color(id(own_alert_window), lv_color_hex(fill), LV_PART_MAIN);
           usp_quick_shade::shade().close_now();
           usp_lcd_navigation::hidden(id(own_alert_window), false);
           auto &nav = usp_lcd_navigation::controller();
           if (!nav.modal_open()) nav.set_modal_root(id(own_alert_window));
-          const uint32_t until = millis() + own::shown_ms(event);
+          const uint32_t until = millis() + shown_ms;
           id(own_alert_hide_at_ms) = until == 0 ? 1 : until;
           // The dim night screen would hide the colour, so leave it for now.
           id(night_wake_until_ms) = until;
@@ -15526,31 +15976,87 @@ script:
             - lambda: id(own_alert_woke_screen) = true;
             - lvgl.resume:
       - script.execute: refresh_night_mode
+
+  # Play a melody, but never over the wake-up alarm that already sounds.
+  - id: own_window_sound
+    mode: restart
+    parameters:
+      melody: string
+    then:
       - if:
           condition:
-            lambda: |-
-              // Never talk over the wake-up alarm; it is already sounding.
-              if (id(personal_alarms).active()) return false;
-              const auto now = id(panel_time).now();
-              const bool quiet = now.is_valid() && usp_design_night::in_window(
-                  now.hour * 60 + now.minute,
-                  usp_design_night::hour_or(id(night_start_hour), 23),
-                  usp_design_night::hour_or(id(night_end_hour), 7));
-              return test || usp_own_alert::audible(
-                  static_cast<usp_own_alert::Event>(kind), id(ui_sound_enabled), quiet);
+            lambda: return !id(personal_alarms).active();
           then:
             - rtttl.stop:
                 id: panel_buzzer
             - rtttl.play:
                 id: panel_buzzer
-                rtttl: !lambda |-
-                  return std::string(usp_own_alert::melody(static_cast<usp_own_alert::Event>(kind)));
+                rtttl: !lambda return melody;
 
+  # Once per second: warn 30 and 10 minutes before a planned outage.
+  # The rules live in usp_outage_warning.h.
+  - id: outage_warning_tick
+    mode: restart
+    then:
+      - lambda: |-
+          namespace warning = usp_outage_warning;
+          const auto mode = warning::mode_from(id(outage_warning_mode));
+          const auto now = id(panel_time).now();
+          if (mode == warning::Mode::OFF || !id(clock_sntp_synced) || !now.is_valid()) return;
+          const int minute = now.hour * 60 + now.minute;
+          // Silent at night: the warning comes in the morning if it still matters.
+          if (usp_design_night::in_window(minute,
+                  usp_design_night::hour_or(id(night_start_hour), 23),
+                  usp_design_night::hour_or(id(night_end_hour), 7))) return;
+          if (!id(lcd_navigation_ready) || id(personal_alarms).active() ||
+              usp_lcd_navigation::controller().modal_open()) return;
+          const auto view = id(outage_client).power_view_frame();
+          if (!view.configured || view.stale) return;
+          const auto outage = warning::next_start(view, minute,
+              mode == warning::Mode::WITH_POSSIBLE);
+          if (!outage.found) return;
+          const int left = outage.start - minute;
+          if (!warning::reminder().due(now.timestamp / 60 + left, left)) return;
+          const uint8_t lang = id(ui_language);
+          ESP_LOGI("usp.outage", "Warning: power goes off in %d min", left);
+          id(own_window_open).execute(warning::title(outage, minute, lang),
+              warning::hours(outage), warning::source(lang),
+              warning::FILL, warning::SHOWN_MS);
+          if (id(ui_sound_enabled)) id(own_window_sound).execute(warning::MELODY);
+
+  # WEB_RUNTIME_BEGIN: whats-new-scripts
+  # Once after an update: show what is new. Waits until the panel is in the
+  # network, the screen is on and nothing else is open.
+  - id: whats_new_tick
+    mode: restart
+    then:
+      - lambda: |-
+          if (id(whats_new_shown) || !usp_whats_new::unseen(id(whats_new_seen))) return;
+          if (!id(lcd_navigation_ready) || !id(clock_sntp_synced) ||
+              id(panel_lvgl).is_paused() || id(personal_alarms).active() ||
+              usp_lcd_navigation::controller().modal_open()) return;
+          id(whats_new_show).execute();
+
+  - id: whats_new_show
+    mode: restart
+    then:
+      - lambda: |-
+          const uint8_t lang = id(ui_language);
+          id(whats_new_shown) = true;
+          id(whats_new_open) = true;
+          id(own_window_open).execute(
+              usp_whats_new::title("${firmware_version}", lang), "",
+              usp_whats_new::text(lang), usp_whats_new::FILL,
+              usp_whats_new::SHOWN_MS);
+
+  # WEB_RUNTIME_END: whats-new-scripts
   # The owner touched the window: close it and keep the screen on.
   - id: own_alert_close
     mode: restart
     then:
       - lambda: |-
+          if (id(whats_new_open)) id(whats_new_seen) = usp_whats_new::NEWS_ID;
+          id(whats_new_open) = false;
           id(own_alert_hide_at_ms) = 0;
           id(own_alert_woke_screen) = false;
           usp_lcd_navigation::hidden(id(own_alert_window), true);
@@ -15567,6 +16073,8 @@ script:
   - id: own_alert_timeout
     mode: restart
     then:
+      # Nobody pressed the button: show the news again after the next start.
+      - lambda: id(whats_new_open) = false;
       - if:
           condition:
             lambda: return id(own_alert_woke_screen);
@@ -16191,6 +16699,8 @@ script:
     mode: restart
     then:
       - lambda: |-
+          // Kyiv Digital reports the city only, so ask it only for the city.
+          id(neptun_client).set_kyiv_city(id(ui_selected_region_id) == 31);
           const auto snapshot = id(neptun_client).snapshot();
           const auto frame = usp_alert_source::neptun_frame(
               snapshot, millis(), id(neptun_client).stale_after_ms(),
@@ -21633,14 +22143,16 @@ text_sensor:
       namespace report = usp_source_report;
       const uint8_t lang = id(ui_language) < 3 ? id(ui_language) : 0;
       static constexpr const char *const NAMES[5][3] = {
-          {"Тривоги NEPTUN", "Тревоги NEPTUN", "Alerts NEPTUN"},
+          {"Тривоги ", "Тревоги ", "Alerts "},
           {"Погода Open-Meteo", "Погода Open-Meteo", "Weather Open-Meteo"},
           {"Графік Yasno", "График Yasno", "Schedule Yasno"},
           {"Пальне Мінфін", "Топливо Минфин", "Fuel Minfin"},
           {"Shelly", "Shelly", "Shelly"}};
       std::string text;
       const uint32_t alert_ms = id(alert_live_last_update_ms);
-      report::add(&text, NAMES[0][lang], report::classify(
+      const std::string alerts =
+          std::string(NAMES[0][lang]) + id(neptun_client).alerts_server();
+      report::add(&text, alerts.c_str(), report::classify(
           true, id(neptun_client).alerts_valid(), id(neptun_client).alerts_stale(),
           id(neptun_client).alerts_last_fetch_ok()),
           alert_ms == 0 ? "" : report::age((millis() - alert_ms) / 1000U, lang), lang);
@@ -21661,6 +22173,22 @@ text_sensor:
           id(shelly_em_client).enabled(), shelly, false, shelly), "", lang);
       return text;
   # WEB_RUNTIME_END: data-sources
+
+  # WEB_RUNTIME_BEGIN: aida64-status
+  - platform: template
+    id: web_aida64_status
+    name: "AIDA64 Status"
+    entity_category: diagnostic
+    update_interval: 5s
+    web_server:
+      sorting_group_id: web_group_aida64
+      sorting_weight: 50
+    lambda: |-
+      return std::string(usp_aida64_view::status(
+          id(aida64_client).enabled(), id(aida64_client).has_address(),
+          id(aida64_client).fresh(), id(aida64_client).session().problem(),
+          id(ui_language)));
+  # WEB_RUNTIME_END: aida64-status
 
   - platform: template
     id: alert_live_state_text
@@ -21714,6 +22242,17 @@ button:
           kind: 2
           test: true
   # WEB_RUNTIME_END: own-alert-test
+  # WEB_RUNTIME_BEGIN: whats-new-button
+  - platform: template
+    id: web_whats_new
+    name: "Show What Is New"
+    entity_category: config
+    web_server:
+      sorting_group_id: web_group_settings
+      sorting_weight: 39
+    on_press:
+      - script.execute: whats_new_show
+  # WEB_RUNTIME_END: whats-new-button
   # WEB_RUNTIME_BEGIN: alarm-dismiss
   - platform: template
     id: web_alarm_dismiss

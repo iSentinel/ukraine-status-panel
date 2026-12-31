@@ -180,9 +180,9 @@ inline std::string neptun_waiting(uint8_t language) {
 
 /** Visible provider attribution required by the NEPTUN API terms. */
 inline std::string neptun_source(uint8_t language) {
-  if (language == 0) return "Дані: NEPTUN · neptun.in.ua";
-  if (language == 1) return "Данные: NEPTUN · neptun.in.ua";
-  return "Source: NEPTUN · neptun.in.ua";
+  if (language == 0) return "Дані: NEPTUN · neptun.in.ua, siren.pp.ua";
+  if (language == 1) return "Данные: NEPTUN · neptun.in.ua, siren.pp.ua";
+  return "Source: NEPTUN · neptun.in.ua, siren.pp.ua";
 }
 
 /** Localized live status for the Yasno outage provider. */

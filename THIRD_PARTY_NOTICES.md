@@ -20,6 +20,21 @@ JAAM runtime code and its WebSocket dependency were removed in .244.
 This does not relicense third-party data, fonts, map artwork or other
 materials. Historical audit archives are retained as evidence.
 
+## siren.pp.ua and Kyiv Digital
+
+The list of alerts comes from https://siren.pp.ua/ first and from NEPTUN when
+it does not answer. Alerts of the city of Kyiv also come from Kyiv Digital
+(https://kyiv.digital/). The project uses its own read-only clients. Keep the
+name of siren.pp.ua next to the data; the Web page shows which service answers.
+
+## USP Mini and AIDA64
+
+The table of places in `components/usp_neptun/siren_places.h`, the reader of
+AIDA64 answers in `components/usp_aida64/` and the profile in `assets/aida64/`
+come from USP Mini (https://github.com/iSentinel/ukraine-status-panel-mini),
+under the license of that project (WTFPL). AIDA64 is a program of FinalWire; the panel only
+reads its RemoteSensor page and contains none of its code.
+
 ## ESPHome 2026.10 ESP32 component pin
 
 `components/esp32/` is pinned from ESPHome 2026.10.0 under its upstream MIT

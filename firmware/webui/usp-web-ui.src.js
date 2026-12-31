@@ -8,10 +8,11 @@ const GROUPS = [
   ["SvitloBot","svitlo"],
   ["Network","network"],
   ["Starlink","starlink"],
+  ["AIDA64","aida64"],
   ["Shelly","shelly"],
   ["Maintenance","maintenance"],
 ];
-const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"];
+const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"];
 const TAB_STORAGE_KEY = "usp-active-tab";
 let sessionTab = null;
 /** Keep the selected tab usable when optional browser storage is unavailable. */
@@ -45,8 +46,8 @@ for(const [k,u,r,e] of [
   ["defaultPassword","Потрібно змінити стандартний пароль","Нужно сменить стандартный пароль","Change the default password"],
   ["on","Увімкнено","Включено","On"],
   ["off","Вимкнено","Выключено","Off"],
-  ["tabs",{setup:"Старт", overview:"Огляд", location:"Локація", hardware:"Обладнання", svitlo:"Світло", network:"Мережа", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Обслуговування"},{setup:"Старт", overview:"Обзор", location:"Локация", hardware:"Оборудование", svitlo:"Свет", network:"Сеть", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Обслуживание"},{setup:"Setup", overview:"Overview", location:"Location", hardware:"Hardware", svitlo:"Power", network:"Network", shelly:"Shelly", starlink:"Starlink", spotify:"Spotify", maintenance:"Maintenance"}],
-  ["groups",{Setup:"Перший запуск", Hardware:"Обладнання без пайки", Location:"Локація та погода", "Panel settings":"Налаштування", "Status & diagnostics":"Статус і діагностика", SvitloBot:"Світло / SvitloBot", Network:"Wi-Fi та мережа", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Обслуговування"},{Setup:"Первый запуск", Hardware:"Оборудование без пайки", Location:"Локация и погода", "Panel settings":"Настройки", "Status & diagnostics":"Статус и диагностика", SvitloBot:"Свет / SvitloBot", Network:"Wi-Fi и сеть", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Обслуживание"},{Setup:"First run", Hardware:"Solderless hardware", Location:"Location & weather", "Panel settings":"Panel settings", "Status & diagnostics":"Status & diagnostics", SvitloBot:"Power / SvitloBot", Network:"Wi-Fi & network", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", Maintenance:"Maintenance"}],
+  ["tabs",{setup:"Старт", overview:"Огляд", location:"Локація", hardware:"Обладнання", svitlo:"Світло", network:"Мережа", shelly:"Shelly", starlink:"Starlink", aida64:"AIDA64", spotify:"Spotify", maintenance:"Обслуговування"},{setup:"Старт", overview:"Обзор", location:"Локация", hardware:"Оборудование", svitlo:"Свет", network:"Сеть", shelly:"Shelly", starlink:"Starlink", aida64:"AIDA64", spotify:"Spotify", maintenance:"Обслуживание"},{setup:"Setup", overview:"Overview", location:"Location", hardware:"Hardware", svitlo:"Power", network:"Network", shelly:"Shelly", starlink:"Starlink", aida64:"AIDA64", spotify:"Spotify", maintenance:"Maintenance"}],
+  ["groups",{Setup:"Перший запуск", Hardware:"Обладнання без пайки", Location:"Локація та погода", "Panel settings":"Налаштування", "Status & diagnostics":"Статус і діагностика", SvitloBot:"Світло / SvitloBot", Network:"Wi-Fi та мережа", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", AIDA64:"AIDA64", Maintenance:"Обслуговування"},{Setup:"Первый запуск", Hardware:"Оборудование без пайки", Location:"Локация и погода", "Panel settings":"Настройки", "Status & diagnostics":"Статус и диагностика", SvitloBot:"Свет / SvitloBot", Network:"Wi-Fi и сеть", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", AIDA64:"AIDA64", Maintenance:"Обслуживание"},{Setup:"First run", Hardware:"Solderless hardware", Location:"Location & weather", "Panel settings":"Panel settings", "Status & diagnostics":"Status & diagnostics", SvitloBot:"Power / SvitloBot", Network:"Wi-Fi & network", Shelly:"Shelly Pro 3EM", Starlink:"Starlink", AIDA64:"AIDA64", Maintenance:"Maintenance"}],
   ["finderTitle","Група відключень за адресою (Київ)","Группа отключений по адресу (Киев)","Outage group by address (Kyiv)"],
   ["street","Вулиця","Улица","Street"],
   ["house","Будинок","Дом","House"],
@@ -128,6 +129,15 @@ for(const [k,u,r] of [
   ["Off","Вимкнено","Выключено"],
   ["Red level only","Лише червоний рівень","Только красный уровень"],
   ["Yellow and red levels","Жовтий і червоний рівні","Жёлтый и красный уровни"],
+  ["Outage Warning","Попередження про відключення","Предупреждение об отключении"],
+  ["Definite outages","Лише точні відключення","Только точные отключения"],
+  ["Definite and possible outages","Точні й можливі відключення","Точные и возможные отключения"],
+  ["Show What Is New","Показати, що нового","Показать, что нового"],
+  ["AIDA64 Enabled","Показувати дані комп'ютера","Показывать данные компьютера"],
+  ["PC IP Address","IP-адреса комп'ютера","IP-адрес компьютера"],
+  ["AIDA64 Port","Порт AIDA64","Порт AIDA64"],
+  ["Open PC Page By Itself","Сама відкриває сторінку «ПК»","Сама открывает страницу «ПК»"],
+  ["AIDA64 Status","Стан AIDA64","Состояние AIDA64"],
   ["Test Alert Window","Перевірити вікно тривоги","Проверить окно тревоги"],
   ["Outage Group","Група відключень","Группа отключений"],
   [OUTAGE_GROUP_ENTITY,"Точна група YASNO","Точная группа YASNO"],

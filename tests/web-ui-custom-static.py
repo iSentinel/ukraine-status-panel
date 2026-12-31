@@ -54,7 +54,7 @@ def main() -> int:
     require("@import" not in CSS.lower(), "CSS @import is not allowed")
 
     exact = (
-        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "spotify", "maintenance"]',
+        'const TAB_ORDER = ["setup", "overview", "location", "hardware", "svitlo", "network", "shelly", "starlink", "aida64", "spotify", "maintenance"]',
         '["SvitloBot","svitlo"]',
         '["Network","network"]',
         '["Starlink","starlink"]',

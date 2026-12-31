@@ -2,8 +2,10 @@
 
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
+#include "alert_sources.h"
 #include "neptun_alert_parser.h"
 #include "neptun_threat_parser.h"
+#include "official_alerts_client.h"
 #include "usp_http_retry_after.h"
 
 #include <atomic>
@@ -36,6 +38,8 @@ class NeptunClient : public Component {
   // Point used to measure distances to threats (the weather city).
   // It is used from the next threat request on.
   void set_home(float latitude, float longitude);
+  /// Ask Kyiv Digital as well. Only for a panel that watches the city.
+  void set_kyiv_city(bool value) { kyiv_city_wanted_.store(value); }
 
   bool valid() const;
   bool stale() const;
@@ -58,6 +62,8 @@ class NeptunClient : public Component {
   bool alerts_valid() const;
   bool alerts_stale() const;
   bool alerts_last_fetch_ok() const;
+  /// Service that gave the current list of regions, for logs and status.
+  const char *alerts_server() const;
   uint8_t region_alert_level(uint16_t region_id) const;
   uint16_t alert_entry_count() const;
   uint16_t alert_unknown_region_count() const;
@@ -81,6 +87,10 @@ class NeptunClient : public Component {
     uint16_t alert_unknown_levels{0};
     std::array<uint8_t, REGION_ALERT_COUNT> alert_levels{};
     uint32_t alert_whole_regions{0};  // One bit per region.
+    // Last good list of all regions. Kyiv Digital alone does not renew it.
+    uint32_t alert_list_ms{0};
+    ListServer alert_server{ListServer::NONE};
+    bool kyiv_confirmed{false};  // Kyiv Digital answered in this cycle.
     // Preserve the existing polling cadence independently of visible counts.
     uint16_t threat_entries{0};
     uint16_t total{0};
@@ -116,6 +126,12 @@ class NeptunClient : public Component {
   bool fetch_snapshot_(Snapshot *snapshot);
   bool fetch_threats_(Snapshot *snapshot);
   bool fetch_alerts_(Snapshot *snapshot);
+  FetchEnd fetch_alert_list_(AlertScanResult *result, ListServer *server);
+  FetchEnd fetch_neptun_alerts_(AlertScanResult *result);
+  int fetch_kyiv_level_();
+  void store_list_(const AlertScanResult &list, ListServer server,
+                   Snapshot *snapshot);
+  void store_kyiv_(int level, bool direct, bool list_ok, Snapshot *snapshot);
   bool ensure_http_client_();
   void reset_http_client_();
   void schedule_success_();
@@ -138,6 +154,12 @@ class NeptunClient : public Component {
   TaskHandle_t worker_task_{nullptr};
   esp_http_client_handle_t http_client_{nullptr};
   uint32_t transport_connections_{0};
+  // Used by the worker task only.
+  OfficialAlertsClient official_alerts_{};
+  SirenRest siren_rest_{};
+  ServerChange server_change_{};
+  KyivCity kyiv_city_{};
+  std::atomic<bool> kyiv_city_wanted_{false};
 
   std::atomic<bool> stop_worker_{false};
   std::atomic<bool> refresh_requested_{false};
